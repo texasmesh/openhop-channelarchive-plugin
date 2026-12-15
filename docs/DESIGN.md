@@ -102,3 +102,50 @@ Accepted as inherent:
 - secure_delete is best-effort on flash;
 - exported files can't be recalled;
 - backups and snapshots of the data dir carry the archive.
+
+## Contracts (1.0)
+
+meshkit 0.1.0 is vendored at `channelarchive/_vendor/meshkit`. Token handling follows Mesh Lens,
+and its service is the reference: /Users/zfouts/Development/openhop-meshlens-plugin/meshlens/service.py.
+Archive **state lives in `<data>/archive.db`**, not in config, so the opt-in acknowledgements (A3) can't be bypassed by
+editing config.
+
+**config.json**: `{"schema_version": 1, "openhop_url": "http://127.0.0.1:8000", "poll_seconds": 15}` (10-120).
+
+**archive.db** (SQLite WAL, secure_delete, 0600):
+- `channels(channel PK, state active|paused, retention_days, contact, acked_at, notice_posted_at, backfill_state, backfill_done, backfill_total, created_at)`
+- `messages(id, channel, ts_sent, ts_heard, sender, text, hops, packet_hash UNIQUE)`, indexed on (channel, ts_heard) and (sender COLLATE NOCASE)
+- `deleted_hashes(packet_hash PK, at)`
+- `suppressed(sender_lc PK, at)`
+- `audit(id, at, action, detail_json)`
+- `cursor(k PK, v)`
+
+**`_cmd` actions** (every arg allowlisted, R12)
+
+| action | args | result |
+|---|---|---|
+| `connect` / `disconnect` / `refresh` | as Mesh Lens | as Mesh Lens |
+| `optin` | `channel`, `retention_days` 1-31, `contact` 1-120, `ack_not_told`, `ack_will_post`, `ack_will_honour` (all must be `true`), `backfill` bool, `ack_backfill` (must be `true` if backfill) | `{"channel", "notice": "<text to post>", "obscure_warning": bool}` |
+| `pause` / `resume` / `remove` | `channel` | `{"channel", "state"}` (remove deletes and tombstones the channel's messages) |
+| `set_retention` | `channel`, `days` 1-31 | `{"channel", "days", "deleted": n}` |
+| `notice_posted` | `channel` | `{"channel", "notice_posted_at"}` |
+| `search` | `channel`, `q` (≤ 64), `sender` (exact, ≤ 32), `since`, `until`, `offset`, `limit` ≤ 200 | `{"messages": [{"id","ts_sent","ts_heard","sender","text","hops"}], "total", "offset", "limit"}` |
+| `delete_preview` | `by` ∈ sender/message/text, `value`, `channel` (optional; sender defaults to all channels) | `{"count": n}` |
+| `delete` | as preview + `suppress` bool (default true for `by: sender`) | `{"deleted": n, "suppressed": bool}` |
+| `unsuppress` | `sender` | `{"removed": bool}` |
+| `export_done` | `channel`, `filter` (object), `rows` ≤ 10 000 | `{"audited": true}` (the page builds the file from `search` pages, then reports it) |
+| `audit` | `offset`, `limit` ≤ 200 | `{"entries": [{"at","action","detail"}], "total"}` |
+
+**runtime.json**
+```json
+{"version": "", "updated_at": 0, "problems": [], "manager": {},
+ "connection": {"state": "disconnected", "token_id": null, "error": null, "last_poll": null,
+                "next_poll": null, "token_in_config": false},
+ "channels": [{"channel", "state", "retention_days", "contact", "notice_posted_at", "messages": 0,
+               "oldest": null, "newest": null, "evicting": false,
+               "backfill": {"state": "off|running|done|failed", "done": 0, "total": 0}}],
+ "totals": {"messages": 0, "db_bytes": 0},
+ "suppressed": ["sender", "..."],
+ "gap": false,
+ "mailbox": {"processed": [], "results": {}}}
+```
