@@ -154,7 +154,7 @@ async function runCmd(action, args, ms = CMD_WAIT_MS) {
 }
 
 // ---------------------------------------------------------------- tabs
-const TABS = [['channels', 'Channels'], ['search', 'Search'], ['removals', 'Removal requests'], ['audit', 'Audit log'], ['connection', 'Connection']];
+const TABS = [['channels', 'Channels'], ['search', 'Search'], ['removals', 'Removal requests'], ['audit', 'Audit log'], ['connection', 'Connection'], ['about', 'About']];
 let tab = 'channels';
 const tabBtns = {}, tabPanels = {};
 function buildTabs() {
@@ -800,6 +800,7 @@ function render() {
   else if (tab === 'search') drawSearch();
   else if (tab === 'removals') drawRemovals();
   else if (tab === 'audit') { drawAudit(); maybeLoadAudit(); }
+  else if (tab === 'about') renderAbout(tabPanels.about);
   else {
     drawConnection(); drawService();
     if (tokensState !== 'loading' && Date.now() - tokensAt > 60000) loadTokens();

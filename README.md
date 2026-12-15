@@ -189,3 +189,4 @@ Channel Archive is built from [openhop-plugin-starter](https://github.com/zfouts
 ## License
 
 MIT. See [LICENSE](LICENSE).
+Licenses and attribution, outside services and what leaves the repeater: [docs/ATTRIBUTION.md](docs/ATTRIBUTION.md).
