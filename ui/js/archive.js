@@ -478,9 +478,10 @@ function drawAudit() {
     const pg = (where) => a.total > AUDIT_PAGE && h('div', { class: 'pager ' + where }, h('p', { class: 'small muted', text: fmtN(a.offset + 1) + '–' + fmtN(to) + ' of ' + fmtN(a.total) }),
       h('div', { class: 'actions' }, btn('ap-' + where, 'Newer', null, () => loadAudit(Math.max(0, a.offset - AUDIT_PAGE)), a.offset <= 0 || auditBusy),
         btn('an-' + where, 'Older', null, () => loadAudit(a.offset + AUDIT_PAGE), to >= a.total || auditBusy)));
+    /* Server-paged, newest first: sorting one page would mislead, so the columns are not sortable. */
     out.push(pg('top'), h('div', { class: 'table-wrap' }, h('table', { class: 'grid audit' },
       h('caption', { class: 'sr', text: 'Audit log, newest first' }),
-      h('thead', null, h('tr', null, h('th', { scope: 'col', text: 'When' }), h('th', { scope: 'col', text: 'Action' }), h('th', { scope: 'col', text: 'Details' }))),
+      h('thead', null, h('tr', null, h('th', { scope: 'col', 'data-sort': 'none', text: 'When' }), h('th', { scope: 'col', 'data-sort': 'none', text: 'Action' }), h('th', { scope: 'col', 'data-sort': 'none', text: 'Details' }))),
       h('tbody', null, a.entries.map((e) => h('tr', null,
         h('td', { class: 'nowrap', 'data-label': 'When' }, h('time', { datetime: tsMs(e.at) ? new Date(tsMs(e.at)).toISOString() : null, text: when(e.at) || '—' })),
         h('td', { class: 'strong', 'data-label': 'Action', text: AUDIT_ACTIONS[e.action] || e.action || '—' }),

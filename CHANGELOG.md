@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0
+
+- **Sortable tables.** Click a column heading to sort by it, and again to reverse; on a phone, use the **Sort by** menu above the table. The order stays while the page refreshes. This covers the About tab; the audit log stays newest first, because it is loaded a page at a time and sorting one page would mislead.
+
 ## 1.1.1
 
 - New logo and icon, provided by the project owner.
