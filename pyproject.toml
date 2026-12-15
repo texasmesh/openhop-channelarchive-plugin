@@ -32,7 +32,7 @@ include = ["channelarchive*"]
 # (scripts/check_wheel_ui.py catches that in CI).
 [tool.setuptools.data-files]
 "share/openhop/plugins/channelarchive" = ["openhop-plugin.json", "config.default.json"]
-"share/openhop/plugins/channelarchive/ui" = ["ui/index.html", "ui/icon.png"]
+"share/openhop/plugins/channelarchive/ui" = ["ui/index.html", "ui/icon.png", "ui/*.json"]
 "share/openhop/plugins/channelarchive/ui/css" = ["ui/css/*.css"]
 "share/openhop/plugins/channelarchive/ui/js" = ["ui/js/*.js"]
 "share/openhop/plugins/channelarchive/ui/fonts" = ["ui/fonts/*.ttf", "ui/fonts/OFL.txt"]
