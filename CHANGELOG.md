@@ -1,11 +1,15 @@
 # Changelog
 
-## 0.1.0
+## 1.0.0
 
-First release of the starter.
+First release.
 
-- A working example plugin: a Python service (config, `_cmd` command mailbox, `runtime.json`, plugin-manager client, prompt shutdown on SIGTERM) and a web page that follows openHop's theme, with a strict content security policy.
-- Tests, including `tests/openhop_fake.py`, a stand-in for openHop's plugin manager socket.
-- `scripts/rename.py` to turn the template into your plugin; `set_version.py`, `catalogue_entry.py` and `check_wheel_ui.py` for releases.
-- A GitHub Actions workflow that lints, tests and builds the wheel, publishes a rolling `edge` pre-release from `main`, and on a `vX.Y.Z` tag publishes the wheel, its `.sha256` and `catalogue-entry.json`.
-- Docs: README, `docs/GUIDE.md` (openHop plugin facts), `docs/CATALOGUE.md`, `docs/CONTRACT.md`.
+- Keeps a searchable archive of the public hashtag channels you opt in, readable only by the repeater's admins. Receive-only: it never transmits.
+- Opt-in per channel needs the typed channel name, three acknowledgements and a removal contact, then shows a notice for you to post yourself. A banner stays until you mark it posted. Obscure-looking hashtags get a warning.
+- Only messages heard after opt-in are archived. Backfill from openHop's retained packets is off by default and needs its own acknowledgement.
+- Retention per channel: 7 days by default, 1 to 31. Lowering it deletes at once. `secure_delete` is on and the log is truncated after deletions.
+- Removal requests: delete by sender, message or text, with a preview count. Senders can be suppressed (on by default for delete by sender). Deleted messages are tombstoned for 400 days so they are not archived again.
+- Search by text, sender and date. Export of one channel's current results, at most 10,000 rows, to CSV (formula-safe) or JSON, behind a confirmation.
+- Audit log of opt-ins, retention changes, backfills, exports, deletions, pauses and removals, kept 400 days.
+- Connects to openHop with its own token, `Channel Archive plugin (channelarchive) <date>`, limited in code to `GET /api/filtered_packets` and `/api/stats` on loopback.
+- Caps of 200,000 messages per channel and 1,000,000 in total; a warning when a gap in collection is possible.

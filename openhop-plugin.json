@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "channelarchive",
   "name": "Channel Archive",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Keeps a searchable archive of the public hashtag channels you opt in, readable only by this repeater's admins. Receive-only: it never transmits.",
   "runtime": {
     "type": "python",
