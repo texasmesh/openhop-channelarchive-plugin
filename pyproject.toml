@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "openhop-channelarchive-plugin"
-version = "1.0.0"
-description = "Admin-only, opt-in archive of public hashtag channels for openHop repeaters, with consent notices, retention limits, removal requests and an audit log"
+version = "1.1.0"
+description = "Admin-only, opt-in archive of hashtag channels and Public for openHop repeaters, with retention limits, deletion tools and an audit log"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -32,7 +32,7 @@ include = ["channelarchive*"]
 # (scripts/check_wheel_ui.py catches that in CI).
 [tool.setuptools.data-files]
 "share/openhop/plugins/channelarchive" = ["openhop-plugin.json", "config.default.json"]
-"share/openhop/plugins/channelarchive/ui" = ["ui/index.html", "ui/icon.png"]
+"share/openhop/plugins/channelarchive/ui" = ["ui/index.html", "ui/icon.png", "ui/*.json"]
 "share/openhop/plugins/channelarchive/ui/css" = ["ui/css/*.css"]
 "share/openhop/plugins/channelarchive/ui/js" = ["ui/js/*.js"]
 "share/openhop/plugins/channelarchive/ui/fonts" = ["ui/fonts/*.ttf", "ui/fonts/OFL.txt"]

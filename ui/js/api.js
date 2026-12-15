@@ -283,7 +283,7 @@ function buildJson(channel, filter, messages, exportedAt) {
 function exportName(channel, ext, sec) {
   const d = new Date(sec * 1000), p = (n) => String(n).padStart(2, '0');
   const stamp = d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
-  const slug = String(channel).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 31) || 'channel';
+  const slug = (channel === 'Public' ? 'public' : 'hashtag-' + String(channel).slice(1)).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'channel';
   return 'channelarchive-' + slug + '-' + stamp + (ext === 'json' ? '.json' : '.csv');
 }
 /* Hand the browser a file to save. The href is a blob: URL we just made, never mesh data. */

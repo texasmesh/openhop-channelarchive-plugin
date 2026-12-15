@@ -1,0 +1,90 @@
+# The About tab and SBOM source for Channel Archive (contract: docs/ABOUT.md).
+# Keep it in step with docs/ATTRIBUTION.md. Python packages and the vendored meshkit come from
+# the SBOM and channelarchive/_vendor/meshkit/VENDORED.json: don't list them here.
+
+# Channel Archive talks to no outside services.
+services = []
+
+[plugin]
+summary = "Channel Archive keeps an admin-only, searchable archive of the hashtag channels and the Public channel you opt in, with retention limits, deletion tools and an audit log. It reads the channel packets openHop has already logged, through openHop's own API on this repeater, and never transmits on the mesh."
+copyright = "Copyright (c) 2026 openhop-channelarchive-plugin contributors"
+license = "MIT"
+
+[[links]]
+label = "Source code"
+url = "https://github.com/zfouts/openhop-channelarchive-plugin"
+
+[[links]]
+label = "Releases"
+url = "https://github.com/zfouts/openhop-channelarchive-plugin/releases"
+
+[[links]]
+label = "Changelog"
+url = "https://github.com/zfouts/openhop-channelarchive-plugin/blob/main/CHANGELOG.md"
+
+[[links]]
+label = "Report an issue"
+url = "https://github.com/zfouts/openhop-channelarchive-plugin/issues"
+
+[[links]]
+label = "openCatalog catalogue (zfouts/opencatalog)"
+url = "https://github.com/zfouts/opencatalog"
+
+[[egress]]
+to = "openHop on this repeater (127.0.0.1:8000 by default; loopback only)"
+what = "GET /api/filtered_packets (group-text packets) and /api/stats (to check the token), with the API token in X-API-Key and User-Agent meshkit/<version>. Stays on this machine."
+when = "Packets every poll_seconds (default 15) while a channel is active, and page by page during a backfill you turn on; stats when no channel is active, and once to test a new token"
+
+[[egress]]
+to = "openHop's plugin manager on this repeater (local socket plugin-manager.sock)"
+what = "A status request for Channel Archive itself. Stays on this machine."
+when = "Every 30 seconds"
+
+[[egress]]
+to = "Your browser, as a file"
+what = "The search results you export (up to 10,000 messages). Once downloaded, the file is outside the archive's retention and deletion."
+when = "Only when you export"
+
+[[egress]]
+to = "The mesh"
+what = "Nothing. Channel Archive never transmits."
+when = "Never"
+
+[[egress]]
+to = "Anywhere else"
+what = "Nothing else; no telemetry. The page loads nothing from other sites."
+when = "Never"
+
+[[bundled]]
+name = "Michroma"
+kind = "font"
+license = "OFL-1.1"
+url = "https://github.com/googlefonts/Michroma-font"
+license_file = "ui/fonts/OFL.txt"
+notes = "Page and panel titles (ui/fonts/Michroma-Regular.ttf). Copyright 2011 The Michroma Project Authors."
+
+[[bundled]]
+name = "Channel Archive icon"
+kind = "artwork"
+license = "MIT"
+url = "https://github.com/zfouts/openhop-channelarchive-plugin/blob/main/ui/icon.png"
+notes = "ui/icon.png. Generated programmatically for this project (a stdlib PNG script); no third-party assets. Part of this project, under its license."
+
+[[acknowledgements]]
+text = "The MeshCore protocol (MIT), whose hashtag channels and published Public channel key Channel Archive uses to decrypt (through openhop-core)."
+url = "https://github.com/meshcore-dev/MeshCore"
+
+[[acknowledgements]]
+text = "openHop Repeater (openhop-dev), whose API Channel Archive reads. Channel Archive is one of its plugins."
+url = "https://github.com/openhop-dev"
+
+[[acknowledgements]]
+text = "OpenBot, whose channel decryption meshkit ported, so Channel Archive runs on it."
+url = "https://github.com/zfouts/openhop-openbot-plugin"
+
+[[acknowledgements]]
+text = "openhop-plugin-starter, the template Channel Archive was made from."
+url = "https://github.com/zfouts/openhop-plugin-starter"
+
+[disclaimer]
+text = "Channel Archive is open-source software under the MIT license, provided as is, with no warranty, and we aren't responsible for what happens when you run it. We test it and run it ourselves, but we're human: mistakes happen, and any software can have bugs or security holes nobody has found yet. openHop plugins aren't sandboxed. They run with your repeater's full permissions, so do your own checks before you install anything. If you install plugins from a catalogue, whoever controls it decides what your repeater installs, so only use one run by someone you trust. We're not affiliated with or endorsed by the openHop project."

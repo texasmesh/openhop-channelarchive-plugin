@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0
+
+- Public can be archived, as well as hashtag channels. Type `Public` (any case) as the channel; `#public` is still an ordinary hashtag channel.
+- Opting in no longer asks you to notify members. The acknowledgements, removal contact, notice and its reminder banner, obscure-name warning and backfill acknowledgement are removed. Opt-in is the channel name, retention and optional backfill.
+- Existing archives keep working with no migration.
+
 ## 1.0.0
 
 First release.

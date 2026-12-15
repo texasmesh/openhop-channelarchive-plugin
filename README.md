@@ -1,8 +1,6 @@
 # openhop-channelarchive-plugin
 
-**Channel Archive** is a plugin for the [openHop](https://openhop.dev) Repeater that keeps a searchable archive of the public **hashtag** channels you choose, so you can find what was said on them. It is receive-only: it never transmits and runs no companion. It reads the channel packets openHop has already logged, through openHop's own HTTP API on the same machine, and decrypts only the channels you opted in.
-
-**This plugin stores other people's messages.** The people who sent them did not ask to be archived, and on most channels they will not know unless you tell them. Opting in asks you to confirm that you will, and to name someone who will remove messages on request. Read [What can't be guaranteed](#what-cant-be-guaranteed) before you turn it on.
+**Channel Archive** is a plugin for the [openHop](https://openhop.dev) Repeater that keeps a searchable archive of the **hashtag** channels and the **Public** channel you choose, so you can find what was said on them. It is receive-only: it never transmits and runs no companion. It reads the channel packets openHop has already logged, through openHop's own HTTP API on the same machine, and decrypts only the channels you opted in.
 
 It needs openHop Repeater 1.1.4 or newer and an openHop API token. Read [Connect](#connect) before you install it: that token is more powerful than Channel Archive needs.
 
@@ -12,16 +10,16 @@ Only the repeater's administrators, on the plugin's own page, behind openHop's l
 
 ## What's archived
 
-- **Hashtag channels only**, such as `#weather`: `#` and 1 to 31 letters, digits, `_` or `-`. A hashtag channel's key comes from its name, so anyone who knows the name can read the channel; that is why these, and only these, can be archived. Names are case-sensitive: `#Bot` and `#bot` are different channels. (`channel_keys` in `channelarchive/store.py`, `hashtag_secret` in `channelarchive/_vendor/meshkit/channels.py`)
-- **Opted in one at a time.** Nothing is archived until you opt a channel in, and only that channel's key is ever used to decrypt. No key comes from config, a command or anywhere else.
+- **Hashtag channels and Public.** A hashtag channel is `#` and 1 to 31 letters, digits, `_` or `-`, such as `#weather`. Names are case-sensitive: `#Bot` and `#bot` are different channels. A hashtag channel's key comes from its name, so anyone who knows the name can read it. The other choice is exactly `Public`, MeshCore's Public channel, whose key is the fixed, published one from MeshCore's `docs/companion_protocol.md` rather than one derived from a name. On the page, `public` in any case means Public; `#public` is a different, ordinary hashtag channel. (`channel_keys` in `channelarchive/store.py`, `hashtag_secret` in `channelarchive/_vendor/meshkit/channels.py`)
+- **Opted in one at a time.** Nothing is archived until you opt a channel in, and only that channel's key is ever used to decrypt (hashtag keys from their names, plus the fixed Public key if you opted Public in). No key comes from config, a command or anywhere else.
 - **Only messages heard after you opt in**, unless you turn on [backfill](#backfill). Pausing a channel stops collecting; resuming restarts from that moment, so nothing heard while paused is stored.
-- **Never**: private channels, the Public channel, and direct messages. They are not hashtag channels, and the plugin has no key for them.
+- **Never**: private channels and direct messages. The plugin has no key for them.
 
 What is kept for each message:
 
 | Field | Notes |
 |---|---|
-| Channel | The hashtag |
+| Channel | The hashtag, or `Public` |
 | Heard at | When your repeater heard it |
 | Sent at | The sender's own clock, which may be wrong |
 | Sender | The name the message claims, at most 32 characters. **Unverified:** anyone can send under any name |
@@ -42,27 +40,17 @@ Then enable **Channel Archive**, open its page and go to **Connection**. Nothing
 
 ## Opting in
 
-On the **Channels** tab, choose to archive a channel. The dialog requires all of the following; the service refuses the opt-in if any is missing (`_cmd_optin` in `channelarchive/service.py`):
+On the **Channels** tab, choose to archive a channel. The dialog asks for (`_cmd_optin` in `channelarchive/service.py`):
 
-1. **The channel name, typed again** to confirm it.
-2. **Three acknowledgements**, each ticked:
-   - "Members are not told by this plugin"
-   - "I will post the notice below on the channel"
-   - "I will honour removal requests"
-3. **A removal contact**, 1 to 120 characters of free text: how members can ask you to remove their messages, for example "DM KB1XYZ on the mesh". It goes into the notice.
-4. **A retention**, 1 to 31 days, default 7 (see [Retention](#retention)).
+1. **The channel name, typed again** to confirm it: a hashtag such as `#weather`, or `Public`.
+2. **A retention**, 1 to 31 days, default 7 (see [Retention](#retention)).
+3. **Backfill**, optional and off by default (see below).
 
-Archiving starts as soon as you confirm. The plugin then shows the **notice** to post:
-
-> This channel is archived by *<your repeater's name>* for *N* days. Ask *<contact>* to remove your messages.
-
-**You post it yourself**, from your own radio or companion app. The plugin never transmits, so it cannot post for you and cannot tell whether you did. Until you click **Mark notice as posted**, a banner on every tab reads "Notice posted: not confirmed". That marks your word, nothing more, and the date is recorded in the [audit log](#audit-log). The notice is built when you opt in: if you change the retention later, post an updated notice yourself. (`notice_text` in `channelarchive/service.py`; banner in `ui/js/app.js`)
-
-**Obscure names.** If the hashtag looks long or random, the page warns that its members probably think it is private. The check is a simple guess: a name longer than 16 characters, or one with at least 5 letters and digits of which 40% or more are digits, or a mix of letters and digits with no vowel. It only warns; it does not block. If members chose a hard-to-guess name so that only people they told would find it, archiving it is likely against their expectations, so consider removing it. (`obscure_warning` in `channelarchive/service.py`)
+Archiving starts as soon as you confirm. The opt-in is recorded in the [audit log](#audit-log).
 
 ### Backfill
 
-openHop already holds recent encrypted packets, so Channel Archive can import messages from before you opted in. This is **off by default**, and turning it on needs its own acknowledgement, "These people had no notice", because those messages were sent before anyone could have seen your notice. It pages backwards from the moment you opted in, no further than the channel's retention, at one request a second. The channel's card on the page is labelled while it runs ("Backfill running") and after ("Backfilled"), and the opt-in and the backfill's result are in the audit log. If it fails five times in a row it stops and says so. (`backfill_step` in `channelarchive/service.py`, `BACKFILL_*` in `channelarchive/constants.py`)
+openHop already holds recent encrypted packets, so Channel Archive can import messages from before you opted in. This is **off by default**. It pages backwards from the moment you opted in, no further than the channel's retention, at one request a second. The channel's card on the page is labelled while it runs ("Backfill running") and after ("Backfilled"), and the opt-in and the backfill's result are in the audit log. If it fails five times in a row it stops and says so. (`backfill_step` in `channelarchive/service.py`, `BACKFILL_*` in `channelarchive/constants.py`)
 
 ## Retention
 
@@ -103,7 +91,7 @@ An exported file is outside everything above: it is never deleted when retention
 
 ## Audit log
 
-The **Audit log** tab lists, newest first: connect and disconnect, every opt-in with its acknowledgements and contact, backfill start and result, retention changes (with how many messages went), notice marked as posted, pause, resume and remove, every deletion (selector and count), suppress and unsuppress, and every export. It is kept for 400 days. (`audit` table in `channelarchive/store.py`)
+The **Audit log** tab lists, newest first: connect and disconnect, every opt-in (channel, retention and whether backfill was on), backfill start and result, retention changes (with how many messages went), pause, resume and remove, every deletion (selector and count), suppress and unsuppress, and every export. It is kept for 400 days. (`audit` table in `channelarchive/store.py`)
 
 - The table is append-only as far as the plugin goes: a database trigger refuses updates, and the plugin only deletes entries by age. Anyone with file access to the database can still change it.
 - It can't say **which admin** acted. All admins are fully trusted.
@@ -143,7 +131,7 @@ In the plugin's `config.json` (the page doesn't edit them):
 | `poll_seconds` | `15` | How often to read new packets from openHop, 10 to 120 |
 | `openhop_url` | `http://127.0.0.1:8000` | Where openHop listens; change only for another local port |
 
-The archive's state (channels, acknowledgements, retention) is in `archive.db`, not in config, so editing config can't bypass the opt-in.
+The archive's state (channels, retention) is in `archive.db`, not in config, so editing config can't bypass the opt-in.
 
 ## Security and privacy
 
@@ -151,14 +139,14 @@ Channel Archive keeps what it learns on the repeater, in `archive.db` in the plu
 
 What it does:
 
-- Decrypts only the hashtag channels you opted in, using keys derived from those names and nothing else (a test asserts this).
+- Decrypts only the channels you opted in, using keys derived from the hashtag names plus the fixed Public key, and nothing else (a test asserts this).
 - Treats every message and name as hostile: they reach the page only as text, never as HTML, and are never turned into links. Search is parameterised and matches `%` and `_` literally.
 - Keeps message text out of `runtime.json` and logs, except in search results, which sit in `runtime.json` for up to 60 seconds and are dropped when anything is deleted. (`channelarchive/service.py`, `TEXT_RESULT_TTL_S`)
 - Is fully readable only by admins through the plugin page.
 
 What is inherent, and cannot be fixed by this plugin:
 
-- **Anyone who knows a hashtag can read it.** Channel Archive adds search to something already open to people who know the name; but hashtag names are often shared on the assumption that the channel is private. See [Opting in](#opting-in).
+- **Anyone who knows a hashtag can read it, and anyone can read Public.** Channel Archive adds search to channels that are already open to anyone with the name or the published key.
 - **Senders can't be verified.** Names, and sent times, are whatever the sender claims.
 - **Same-user plugins can read the database.** openHop plugins are not sandboxed. The archive is protected by file mode `0600`, not encrypted.
 - **Backups and snapshots carry the archive,** including messages you have since deleted from the live database.
@@ -168,7 +156,7 @@ What is inherent, and cannot be fixed by this plugin:
 
 ### What can't be guaranteed
 
-The notice only reaches people who read the channel, who may not be on it any more. Marking it posted is your word. Deleting by name matches claimed names. A message can sit in an exported file, a backup or another listener's radio long after you delete it. Archiving a mesh channel may carry legal or etiquette obligations where you live. This plugin gives you the tools to be a responsible operator; it can't make you one.
+Deleting by name matches claimed names, not people. A message can sit in an exported file, a backup, the openHop packet store or another listener's radio long after you delete it. Retention and deletion apply to this archive only. Archiving a mesh channel may carry legal or etiquette obligations where you live.
 
 ## Development
 
@@ -189,3 +177,4 @@ Channel Archive is built from [openhop-plugin-starter](https://github.com/zfouts
 ## License
 
 MIT. See [LICENSE](LICENSE).
+Licenses and attribution, outside services and what leaves the repeater: [docs/ATTRIBUTION.md](docs/ATTRIBUTION.md).
