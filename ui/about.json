@@ -2,7 +2,7 @@
   "schema": 1,
   "name": "Channel Archive",
   "id": "channelarchive",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "repository": "zfouts/openhop-channelarchive-plugin",
   "summary": "Channel Archive keeps an admin-only, searchable archive of the hashtag channels and the Public channel you opt in, with retention limits, deletion tools and an audit log. It reads the channel packets openHop has already logged, through openHop's own API on this repeater, and never transmits on the mesh.",
   "copyright": "Copyright (c) 2026 openhop-channelarchive-plugin contributors",
@@ -70,12 +70,12 @@
       "notes": "Foreign Function Interface for Python calling C code."
     },
     {
-      "name": "Channel Archive icon",
+      "name": "Channel Archive logo",
       "version": "",
       "license": "MIT",
-      "url": "https://github.com/zfouts/openhop-channelarchive-plugin/blob/main/ui/icon.png",
+      "url": "https://github.com/zfouts/openhop-channelarchive-plugin/blob/main/docs/logo.png",
       "kind": "artwork",
-      "notes": "ui/icon.png. Generated programmatically for this project (a stdlib PNG script); no third-party assets. Part of this project, under its license."
+      "notes": "ui/icon.png and docs/logo.png. Provided by the project owner; part of this project, under its license."
     },
     {
       "name": "meshkit",
@@ -162,6 +162,6 @@
   "sbom": {
     "format": "CycloneDX 1.5",
     "components": 9,
-    "url": "https://github.com/zfouts/openhop-channelarchive-plugin/releases/download/v1.1.0/sbom.cdx.json"
+    "url": "https://github.com/zfouts/openhop-channelarchive-plugin/releases/download/v1.1.1/sbom.cdx.json"
   }
 }
