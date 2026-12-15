@@ -64,11 +64,11 @@ license_file = "ui/fonts/OFL.txt"
 notes = "Page and panel titles (ui/fonts/Michroma-Regular.ttf). Copyright 2011 The Michroma Project Authors."
 
 [[bundled]]
-name = "Channel Archive icon"
+name = "Channel Archive logo"
 kind = "artwork"
 license = "MIT"
-url = "https://github.com/zfouts/openhop-channelarchive-plugin/blob/main/ui/icon.png"
-notes = "ui/icon.png. Generated programmatically for this project (a stdlib PNG script); no third-party assets. Part of this project, under its license."
+url = "https://github.com/zfouts/openhop-channelarchive-plugin/blob/main/docs/logo.png"
+notes = "ui/icon.png and docs/logo.png. Provided by the project owner; part of this project, under its license."
 
 [[acknowledgements]]
 text = "The MeshCore protocol (MIT), whose hashtag channels and published Public channel key Channel Archive uses to decrypt (through openhop-core)."

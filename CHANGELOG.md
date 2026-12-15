@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1
+
+- New logo and icon, provided by the project owner.
+- Catalogue category is now `archive` (was the template's `utility`).
+
 ## 1.1.0
 
 - Public can be archived, as well as hashtag channels. Type `Public` (any case) as the channel; `#public` is still an ordinary hashtag channel.

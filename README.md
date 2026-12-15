@@ -1,5 +1,7 @@
 # openhop-channelarchive-plugin
 
+<p align="center"><img src="docs/logo.png" alt="Channel Archive logo" width="360"></p>
+
 **Channel Archive** is a plugin for the [openHop](https://openhop.dev) Repeater that keeps a searchable archive of the **hashtag** channels and the **Public** channel you choose, so you can find what was said on them. It is receive-only: it never transmits and runs no companion. It reads the channel packets openHop has already logged, through openHop's own HTTP API on the same machine, and decrypts only the channels you opted in.
 
 It needs openHop Repeater 1.1.4 or newer and an openHop API token. Read [Connect](#connect) before you install it: that token is more powerful than Channel Archive needs.
