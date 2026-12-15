@@ -6,7 +6,7 @@
 services = []
 
 [plugin]
-summary = "Channel Archive keeps an admin-only, searchable archive of the hashtag channels and the Public channel you opt in, with retention limits, removal requests and an audit log. It reads the channel packets openHop has already logged, through openHop's own API on this repeater, and never transmits on the mesh."
+summary = "Channel Archive keeps an admin-only, searchable archive of the hashtag channels and the Public channel you opt in, with retention limits, deletion tools and an audit log. It reads the channel packets openHop has already logged, through openHop's own API on this repeater, and never transmits on the mesh."
 copyright = "Copyright (c) 2026 openhop-channelarchive-plugin contributors"
 license = "MIT"
 

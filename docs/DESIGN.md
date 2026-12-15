@@ -30,7 +30,8 @@ from `openhop-plugin-starter`, sharing meshkit (vendored) with Mesh Lens and Mes
 
 ## Open questions for the threat model
 
-1. Consent and notice: channel members don't know they're archived. What should the page
+1. (Answered in Revision 1 with acknowledgements and a notice; superseded by Revision 2,
+   which removed them.) Consent and notice: channel members don't know they're archived. What should the page
    require or show (a per-channel acknowledgement by the operator, a suggested on-air notice
    text the operator can send themselves), and what limits (max retention)?
 2. Stored text: encryption at rest beyond file mode 0600? (Same-user plugins can read it.)
@@ -98,8 +99,8 @@ Accepted as inherent:
 
 ## Revision 2 (1.1.0)
 
-Owner decision: the plugin no longer asks the admin to notify channel members. The operator
-called that "playing Mesh Police", and the plugin does not lecture. Changes:
+Owner decision: the plugin no longer asks the admin to notify channel members; whether and how
+to tell a channel is the operator's call, not the plugin's. Changes:
 
 - A3 is now the typed channel name, retention and optional backfill. Removed: the three
   acknowledgements, the removal contact, the notice text and copy step, the "Mark notice as
