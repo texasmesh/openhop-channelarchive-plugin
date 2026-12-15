@@ -8,7 +8,7 @@ import pytest
 
 from channelarchive import constants as C
 from channelarchive import store as store_mod
-from channelarchive.store import Archive, ArchiveError, K_GAP, like_escape
+from channelarchive.store import Archive, ArchiveError, K_GAP, PUBLIC_SECRET, like_escape
 
 from conftest import packet, secret_for
 
@@ -18,7 +18,7 @@ PKG = Path(store_mod.__file__).parent
 
 
 def opt(archive, channel="#test", *, days=7, backfill=False, at=NOW - 30 * DAY):
-    archive.opt_in(channel, retention_days=days, contact="ops@example", backfill=backfill,
+    archive.opt_in(channel, retention_days=days, backfill=backfill,
                    detail={"channel": channel}, now=at)
 
 
@@ -83,7 +83,7 @@ def test_ingest_stores_only_opted_in_active_channels(archive):
             packet("#other", "bob", "not opted in", heard=NOW - 9),
             packet("#paused", "carol", "paused", heard=NOW - 8),
             packet(None, "dave", "private", heard=NOW - 7,
-                   secret=bytes.fromhex("8b3387e9c5cdea6ac9e5edbaa115cd72"))]
+                   secret=bytes(range(16)))]
     result = archive.ingest(rows, NOW)
     assert result.stored == 1 and result.channels == {"#test"}
     (row,) = archive._q("SELECT * FROM messages")
@@ -295,7 +295,7 @@ def test_gap_cursor_round_trips(archive):
 
 # ---------------------------------------------------------------------- A18 key source
 
-def test_only_opted_in_hashtag_keys_are_ever_used(archive, monkeypatch):
+def test_only_opted_in_channel_keys_are_ever_used(archive, monkeypatch):
     """Behaviour: every secret handed to decrypt is the hashtag key of an active opted-in
     channel, whatever channels the packets are for."""
     used = []
@@ -312,12 +312,58 @@ def test_only_opted_in_hashtag_keys_are_ever_used(archive, monkeypatch):
     rows.append(packet(None, heard=NOW - 1, secret=bytes(range(16))))
     archive.ingest(rows, NOW)
     assert used and set(used) == {secret_for("#test")}
+    # Opting in Public adds exactly its fixed key, and nothing else.
+    used.clear()
+    opt(archive, "Public")
+    archive.ingest(rows + [packet(None, heard=NOW - 1, secret=PUBLIC_SECRET)], NOW)
+    assert set(used) == {secret_for("#test"), PUBLIC_SECRET}
+
+
+def test_public_key_is_the_published_one_with_hash_byte_0x11():
+    assert PUBLIC_SECRET.hex() == "8b3387e9c5cdea6ac9e5edbaa115cd72"
+    keys = store_mod.channel_keys([("Public", NOW), ("#public", NOW)])
+    assert keys[0x11][0].channel == "Public" and keys[0x11][0].secret == PUBLIC_SECRET
+    (hashtag,) = [k for ks in keys.values() for k in ks if k.channel == "#public"]
+    assert hashtag.secret == secret_for("#public") != PUBLIC_SECRET
+
+
+def test_public_is_decrypted_and_stored_under_its_name(archive):
+    opt(archive, "Public")
+    opt(archive, "#public")
+    archive.ingest([packet(None, "alice", "to all", heard=NOW - 5, secret=PUBLIC_SECRET),
+                    packet("#public", "bob", "to the tag", heard=NOW - 4)], NOW)
+    assert texts(archive, "Public") == ["to all"]
+    assert texts(archive, "#public") == ["to the tag"]
+
+
+def test_public_traffic_is_not_stored_unless_public_is_opted_in(archive):
+    opt(archive, "#public")
+    result = archive.ingest([packet(None, "alice", "to all", heard=NOW - 5,
+                                    secret=PUBLIC_SECRET)], NOW)
+    assert result.stored == 0
+
+
+def test_a_pre_1_1_row_with_a_contact_and_notice_still_loads(archive):
+    with archive._lock:
+        archive._db.execute(
+            "INSERT INTO channels (channel, state, retention_days, contact, acked_at,"
+            " notice_posted_at, backfill_state, backfill_done, backfill_total, created_at)"
+            " VALUES ('#old', 'active', 5, 'ops@example', ?, ?, 'off', 0, 0, ?)",
+            (NOW - DAY, NOW - DAY + 60, NOW - DAY))
+    opt(archive, "#new")
+    rows = {c["channel"]: c for c in archive.channels()}
+    assert rows["#old"]["contact"] == "ops@example" and rows["#old"]["notice_posted_at"]
+    assert (rows["#new"]["contact"], rows["#new"]["notice_posted_at"]) == ("", None)
+    assert rows["#new"]["acked_at"] == NOW - 30 * DAY
+    archive.ingest([packet("#old", "alice", "still here", heard=NOW - 5)], NOW)
+    assert texts(archive, "#old") == ["still here"]
 
 
 def test_no_other_key_source_exists_in_the_code():
     """Structure: in the whole package (not _vendor), decrypt_group_text is called in
     exactly one place, with a key built by channel_keys(), which is the only caller of
-    hashtag_secret and takes only channel names from the channels table."""
+    hashtag_secret (PUBLIC_SECRET is the one other key, a constant there) and takes only
+    channel names from the channels table."""
     decrypt_calls, secret_calls = [], []
     for path in PKG.rglob("*.py"):
         if "_vendor" in path.parts:

@@ -1,6 +1,6 @@
 # Channel Archive: design (draft for threat model)
 
-Channel Archive keeps a searchable record of messages on public **hashtag** channels the
+Channel Archive keeps a searchable record of messages on the **hashtag** channels and the **Public** channel the
 operator opts in, readable **only by the repeater's admins** on the plugin page. It never
 transmits. Plugin id `channelarchive`, repo `zfouts/openhop-channelarchive-plugin`, made
 from `openhop-plugin-starter`, sharing meshkit (vendored) with Mesh Lens and Mesh Bridge.
@@ -8,8 +8,9 @@ from `openhop-plugin-starter`, sharing meshkit (vendored) with Mesh Lens and Mes
 ## Owner decisions
 
 - Readers: admins only (the plugin page behind openHop's login). No public page.
-- Channels: hashtag channels only (key = `sha256("#name")[:16]`, derivable from the name).
-  Private channels and DMs are never archived.
+- Channels: hashtag channels (key = `sha256("#name")[:16]`, derivable from the name) and,
+  since 1.1.0, Public (MeshCore's fixed published key). Private channels and DMs are never
+  archived.
 - Data source: openHop's API with an API token, as Mesh Lens (`X-API-Key`, loopback,
   R2-R5, R11).
 
@@ -54,18 +55,10 @@ token, URL, rendering, sanitising and `_cmd` handling. New here:
 - **A2 Tombstones:** every delete records the packet_hash in `deleted_hashes`, kept 400 days.
   Ingest and backfill skip tombstoned hashes and suppressed senders. Removing a channel
   tombstones its hashes. Suppressions survive remove and re-add.
-- **A3 Opt-in dialog** (per channel). It requires:
-  - typing the channel name;
-  - ticking "Members are not told by this plugin", "I will post the notice below on the
-    channel" and "I will honour removal requests";
-  - a removal contact (free text).
-  It then shows the notice text to copy: "This channel is archived by <repeater> for N days.
-  Ask <contact> to remove your messages." A banner says "Archiving #x. Notice posted: not
-  confirmed / <date>" until the operator ticks "posted". The plugin never transmits.
-  Opting in to an obscure-looking hashtag (long or random-looking) shows a warning that its
-  members likely think it is private.
-- **A4 Backfill:** off by default; it needs its own acknowledgement ("these people had no
-  notice") and is labelled on the page.
+- **A3 Opt-in dialog** (per channel). It asks for the channel name typed again to confirm
+  (`Public` or a hashtag), the retention (1-31 days, default 7) and optional backfill.
+  The plugin never transmits.
+- **A4 Backfill:** off by default and labelled on the page.
 - **A5 Retention:** 7 days by default, range 1-31 days. Lowering it deletes older rows at once,
   then runs `wal_checkpoint(TRUNCATE)`. `secure_delete` is on.
 - **A6 Polling:** `meshkit.openhop.iter_group_text` (pages backwards; cursor = newest − 1 s;
@@ -74,7 +67,7 @@ token, URL, rendering, sanitising and `_cmd` handling. New here:
   ≤ 1M rows in total, oldest evicted; the page shows when eviction happens.
 - **A8 Unverified sender:** the UI and exports say "claimed sender, unverified". Rows that
   aren't UTF-8 or lack `name: ` are dropped.
-- **A9 Audit:** an append-only `audit` table (opt-in and its acknowledgements, retention changes,
+- **A9 Audit:** an append-only `audit` table (opt-in as `{channel, retention_days, backfill}`, retention changes,
   backfill, export with channel, filter and row count, delete with selector and count, pause,
   remove), kept 400 days and shown on the page.
 - **A10-A12 Export:** one channel and the current filter only, ≤ 10k rows, behind a confirm
@@ -91,7 +84,7 @@ token, URL, rendering, sanitising and `_cmd` handling. New here:
 - **A17 Token name:** `Channel Archive plugin (channelarchive) <date>`. The token is never shared
   with other plugins.
 - **A18 Load:** one request in flight at a time; backfill pages 1 s apart; errors back off
-  up to 5 min. Only the opted-in hashtag keys are ever used to decrypt (a test asserts no
+  up to 5 min. Only opted-in channels' keys are ever used to decrypt: hashtag keys from names, plus the fixed Public key when Public is opted in (a test asserts no
   other key source exists).
 
 Accepted as inherent:
@@ -103,17 +96,34 @@ Accepted as inherent:
 - exported files can't be recalled;
 - backups and snapshots of the data dir carry the archive.
 
-## Contracts (1.0)
+## Revision 2 (1.1.0)
+
+Owner decision: the plugin no longer asks the admin to notify channel members. The operator
+called that "playing Mesh Police", and the plugin does not lecture. Changes:
+
+- A3 is now the typed channel name, retention and optional backfill. Removed: the three
+  acknowledgements, the removal contact, the notice text and copy step, the "Mark notice as
+  posted" banner, the obscure-name warning and the backfill acknowledgement (A4).
+- The `notice_posted` action is removed. Runtime channel objects no longer carry `contact` or
+  `notice_posted_at`. The `channels` table keeps its old columns for 1.0 databases; there is no
+  migration.
+- Public can be archived. The channel arg is `Public` or a hashtag. Typing `public` in any case
+  on the page means Public; `#public` is an ordinary hashtag channel. Public's key is
+  MeshCore's fixed published key (`docs/companion_protocol.md`), not derived from a name.
+- Everything else in Revision 1 stands: admin-only reading, retention, deletion tools,
+  tombstones, audit, export limits, token handling, caps. The plugin never transmits.
+
+## Contracts (1.0, amended by Revision 2)
 
 meshkit 0.1.0 is vendored at `channelarchive/_vendor/meshkit`. Token handling follows Mesh Lens,
 and its service is the reference: /Users/zfouts/Development/openhop-meshlens-plugin/meshlens/service.py.
-Archive **state lives in `<data>/archive.db`**, not in config, so the opt-in acknowledgements (A3) can't be bypassed by
+Archive **state lives in `<data>/archive.db`**, not in config, so the opt-in (A3) can't be bypassed by
 editing config.
 
 **config.json**: `{"schema_version": 1, "openhop_url": "http://127.0.0.1:8000", "poll_seconds": 15}` (10-120).
 
 **archive.db** (SQLite WAL, secure_delete, 0600):
-- `channels(channel PK, state active|paused, retention_days, contact, acked_at, notice_posted_at, backfill_state, backfill_done, backfill_total, created_at)`
+- `channels(channel PK, state active|paused, retention_days, contact, acked_at, notice_posted_at, backfill_state, backfill_done, backfill_total, created_at)`. `contact`, `acked_at` and `notice_posted_at` are unused since 1.1.0: new rows store `''`/NULL, and 1.0 databases keep their values (no migration).
 - `messages(id, channel, ts_sent, ts_heard, sender, text, hops, packet_hash UNIQUE)`, indexed on (channel, ts_heard) and (sender COLLATE NOCASE)
 - `deleted_hashes(packet_hash PK, at)`
 - `suppressed(sender_lc PK, at)`
@@ -125,10 +135,9 @@ editing config.
 | action | args | result |
 |---|---|---|
 | `connect` / `disconnect` / `refresh` | as Mesh Lens | as Mesh Lens |
-| `optin` | `channel`, `retention_days` 1-31, `contact` 1-120, `ack_not_told`, `ack_will_post`, `ack_will_honour` (all must be `true`), `backfill` bool, `ack_backfill` (must be `true` if backfill) | `{"channel", "notice": "<text to post>", "obscure_warning": bool}` |
+| `optin` | `channel` (`Public` or a hashtag), `retention_days` 1-31, `backfill` bool | `{"channel"}` |
 | `pause` / `resume` / `remove` | `channel` | `{"channel", "state"}` (remove deletes and tombstones the channel's messages) |
 | `set_retention` | `channel`, `days` 1-31 | `{"channel", "days", "deleted": n}` |
-| `notice_posted` | `channel` | `{"channel", "notice_posted_at"}` |
 | `search` | `channel`, `q` (≤ 64), `sender` (exact, ≤ 32), `since`, `until`, `offset`, `limit` ≤ 200 | `{"messages": [{"id","ts_sent","ts_heard","sender","text","hops"}], "total", "offset", "limit"}` |
 | `delete_preview` | `by` ∈ sender/message/text, `value`, `channel` (optional; sender defaults to all channels) | `{"count": n}` |
 | `delete` | as preview + `suppress` bool (default true for `by: sender`) | `{"deleted": n, "suppressed": bool}` |
@@ -141,7 +150,7 @@ editing config.
 {"version": "", "updated_at": 0, "problems": [], "manager": {},
  "connection": {"state": "disconnected", "token_id": null, "error": null, "last_poll": null,
                 "next_poll": null, "token_in_config": false},
- "channels": [{"channel", "state", "retention_days", "contact", "notice_posted_at", "messages": 0,
+ "channels": [{"channel", "state", "retention_days", "messages": 0,
                "oldest": null, "newest": null, "evicting": false,
                "backfill": {"state": "off|running|done|failed", "done": 0, "total": 0}}],
  "totals": {"messages": 0, "db_bytes": 0},

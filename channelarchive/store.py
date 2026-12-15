@@ -39,6 +39,9 @@ from . import constants as C
 from ._vendor.meshkit import channels as mk_channels
 from ._vendor.meshkit import sanitize
 
+# contact, acked_at and notice_posted_at date from before 1.1.0, when opting in took a contact
+# and a notice. They stay so archive.db files from then keep working (no migration); new rows
+# write contact = '' and notice_posted_at = NULL, and acked_at is the collection start.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS channels (
     channel          TEXT PRIMARY KEY,
@@ -124,12 +127,17 @@ def like_escape(q: str) -> str:
     return q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+# MeshCore's Public channel: one fixed, published key (channel hash byte 0x11). Not derived
+# from the name; every other channel here is a hashtag channel.
+PUBLIC_SECRET = bytes.fromhex("8b3387e9c5cdea6ac9e5edbaa115cd72")
+
+
 def channel_keys(channels: Iterable[tuple[str, float]]) -> dict[int, list[_Key]]:
     """A18: the one place decryption keys come from. ``channels`` is (name, floor) for the
     opted-in channels being collected; the keys are grouped by their channel hash byte."""
     keys: dict[int, list[_Key]] = {}
     for name, floor in channels:
-        secret = mk_channels.hashtag_secret(name)
+        secret = PUBLIC_SECRET if name == C.PUBLIC_CHANNEL else mk_channels.hashtag_secret(name)
         keys.setdefault(mk_channels.channel_hash_byte(secret), []).append(
             _Key(name, secret, floor))
     return keys
@@ -242,16 +250,18 @@ class Archive:
             raise ArchiveError("channel is not archived")
         return row
 
-    def opt_in(self, name: str, *, retention_days: int, contact: str, backfill: bool,
+    def opt_in(self, name: str, *, retention_days: int, backfill: bool,
                detail: dict, now: float) -> None:
         with self._tx() as db:
             if db.execute("SELECT 1 FROM channels WHERE channel = ?", (name,)).fetchone():
                 raise ArchiveError("channel is already archived")
+            # contact, acked_at and notice_posted_at are kept for old databases: contact is
+            # always '', acked_at is the collection start, notice_posted_at stays NULL.
             db.execute(
                 "INSERT INTO channels (channel, state, retention_days, contact, acked_at,"
                 " notice_posted_at, backfill_state, backfill_done, backfill_total, created_at)"
-                " VALUES (?, 'active', ?, ?, ?, NULL, ?, 0, ?, ?)",
-                (name, retention_days, contact, now, "running" if backfill else "off",
+                " VALUES (?, 'active', ?, '', ?, NULL, ?, 0, ?, ?)",
+                (name, retention_days, now, "running" if backfill else "off",
                  retention_days if backfill else 0, now))
             db.execute("DELETE FROM cursor WHERE k IN (?, ?)", (K_FROM + name, K_BF_END + name))
             db.execute("INSERT INTO cursor (k, v) VALUES (?, ?)", (K_FROM + name, now))
@@ -300,14 +310,6 @@ class Archive:
                         row["retention_days"], "to": days, "deleted": deleted})
         self.checkpoint()
         return deleted
-
-    def notice_posted(self, name: str, now: float) -> float:
-        with self._tx() as db:
-            self._need(db, name)
-            db.execute("UPDATE channels SET notice_posted_at = ? WHERE channel = ?",
-                       (now, name))
-            self._audit(db, now, "notice_posted", {"channel": name})
-        return now
 
     # ---------------------------------------------------------------- backfill
 

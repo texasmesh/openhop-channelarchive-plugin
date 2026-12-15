@@ -17,10 +17,10 @@ Nothing leaves this machine except a file you export yourself. No telemetry.
 
 | To | What is sent | When |
 |---|---|---|
-| openHop on this repeater (`127.0.0.1:8000` by default; loopback only) | `GET /api/filtered_packets` (group-text packets) and `/api/stats` (to check the token and read the site name for the consent notice), with the API token in `X-API-Key` and User-Agent `meshkit/<version>`. Stays on this machine. | Packets every `poll_seconds` (default 15) while a channel is active, and page by page during a backfill you turn on; stats when no channel is active, when you opt a channel in (for the notice), and once to test a new token |
+| openHop on this repeater (`127.0.0.1:8000` by default; loopback only) | `GET /api/filtered_packets` (group-text packets) and `/api/stats` (to check the token), with the API token in `X-API-Key` and User-Agent `meshkit/<version>`. Stays on this machine. | Packets every `poll_seconds` (default 15) while a channel is active, and page by page during a backfill you turn on; stats when no channel is active and once to test a new token |
 | openHop's plugin manager on this repeater (local socket `plugin-manager.sock`) | A status request for Channel Archive itself. Stays on this machine. | Every 30 seconds |
 | Your browser, as a file | The search results you export (up to 10,000 messages). Once downloaded, the file is outside the archive's retention and deletion. | Only when you export |
-| The mesh | Nothing. Channel Archive never transmits; you post the consent notice on the channel yourself. | Never |
+| The mesh | Nothing. Channel Archive never transmits. | Never |
 
 Nothing else; no telemetry. The page loads nothing from other sites.
 
@@ -47,7 +47,7 @@ CycloneDX) attached to each [release](https://github.com/zfouts/openhop-channela
 and summarised on the About tab.
 
 Channel Archive decrypts [MeshCore](https://github.com/meshcore-dev/MeshCore)
-hashtag channels (MeshCore is MIT licensed) and runs as a plugin of openHop
+hashtag channels and its Public channel, whose key MeshCore publishes (MeshCore is MIT licensed) and runs as a plugin of openHop
 Repeater ([openhop-dev](https://github.com/openhop-dev)).
 
 ## Fonts
@@ -66,7 +66,7 @@ this project, under its license.
 ## Acknowledgements
 
 - The [MeshCore](https://github.com/meshcore-dev/MeshCore) protocol (MIT),
-  whose hashtag channels Channel Archive decrypts (through openhop-core).
+  whose hashtag channels and published Public channel key Channel Archive uses to decrypt (through openhop-core).
 - [openHop Repeater](https://github.com/openhop-dev), whose API Channel
   Archive reads. Channel Archive is one of its plugins.
 - [OpenBot](https://github.com/zfouts/openhop-openbot-plugin), whose channel

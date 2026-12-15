@@ -6,10 +6,8 @@
  * reaches the DOM only as text (h()). */
 
 const POLL_MS = 2000, FAST_MS = 500, STALE_S = 20, CMD_WAIT_MS = 20000, CONNECT_WAIT_MS = 30000;
-const CH_RE = /^#[A-Za-z0-9_-]{1,31}$/;          // meshkit's HASHTAG_RE: names are case-sensitive
+const CH_RE = /^(#[A-Za-z0-9_-]{1,31}|Public)$/;  // a hashtag channel or MeshCore's Public; names are case-sensitive
 const RET_MIN = 1, RET_MAX = 31, RET_DEFAULT = 7; // A5
-const CONTACT_MAX = 120;
-const NEVER_TRANSMITS = 'Channel Archive never transmits.';
 
 let rt = null, rtState = 'loading', rtError = '';   // runtime.json; state: loading | ok | empty | error
 // Is the service alive? Judge by the BROWSER's clock: when did updated_at last change? Comparing
@@ -45,14 +43,14 @@ function conn() {
     error: str(c.error, 200), last_poll: numOr(c.last_poll), next_poll: numOr(c.next_poll), token_in_config: c.token_in_config === true };
 }
 const BACKFILL_STATES = ['off', 'running', 'done', 'failed'];
-/* The opted-in channels. A row whose name isn't a valid hashtag name is dropped: names reach
+/* The opted-in channels. A row whose name isn't a valid channel name is dropped: names reach
  * ids, file names and command args, so only names we can validate are used at all. */
 function channels() {
   const a = rt && Array.isArray(rt.channels) ? rt.channels : [];
   return a.filter((c) => isObj(c) && typeof c.channel === 'string' && CH_RE.test(c.channel)).map((c) => {
     const b = isObj(c.backfill) ? c.backfill : {};
     return { channel: c.channel, state: c.state === 'paused' ? 'paused' : 'active', retention_days: retOk(c.retention_days) ? c.retention_days : null,
-      contact: str(c.contact, CONTACT_MAX), notice_posted_at: numOr(c.notice_posted_at), messages: int0(c.messages),
+      messages: int0(c.messages),
       oldest: numOr(c.oldest), newest: numOr(c.newest), evicting: c.evicting === true,
       backfill: { state: BACKFILL_STATES.includes(b.state) ? b.state : 'off', done: int0(b.done), total: int0(b.total) } };
   });
@@ -122,6 +120,8 @@ function changed(key, deps) { const s = JSON.stringify(deps); if (memo[key] === 
 const minute = () => Math.floor(Date.now() / 60000);
 const btn = (fk, label, cls, onClick, disabled) => h('button', { type: 'button', class: cls || null, 'data-fk': fk, text: label, disabled: !!disabled, on: { click: onClick } });
 /* A channel name, isolated so it can't reorder what's around it (names are ASCII, but be safe). */
+/* A DOM-id-safe token for a channel: #a and Public can't collide the way slice(1) would. */
+const chId = (name) => (name.startsWith('#') ? 'h-' + name.slice(1) : 'p-' + name);
 const chName = (name) => h('bdi', { class: 'chn', text: name });
 /* Empty states share one look: what belongs here, and what to do about it. */
 const empty = (title, msg, action) => h('div', { class: 'empty' }, h('p', { class: 'empty-title', text: title }), msg && h('p', { class: 'small muted', text: msg }), action);
@@ -197,16 +197,12 @@ function pillState() {
   return { connected: { level: 'ok', pill: 'Connected' }, rejected: { level: 'bad', pill: 'Token rejected' },
     unreachable: { level: 'warn', pill: 'openHop unreachable' }, disconnected: { level: '', pill: 'Not connected' } }[conn().state];
 }
-/* Session-only memory of notice texts the service gave us at opt-in, so a banner can offer the
- * text again. runtime.json doesn't carry it; after a reload the banner just asks for the tick. */
-const notices = new Map();
 const chBusy = new Map(), chMsg = new Map();   // channel -> action label / {level, text}
 
 function drawBanners() {
   const s = serviceStatus(), c = conn(), quiet = !!flow || Date.now() - flowEndedAt < 10000;
-  const unposted = channels().filter((ch) => ch.state === 'active' && ch.notice_posted_at === null).map((ch) => ch.channel);
   const gap = rt && rt.gap === true;
-  if (!changed('banners', [s, c, tab, quiet, tidying, tidyMsg, unposted, gap, [...chBusy], unposted.map((n) => notices.has(n))])) return;
+  if (!changed('banners', [s, c, tab, quiet, tidying, tidyMsg, gap, [...chBusy]])) return;
   const out = [];
   if (s.level === 'bad' || s.level === 'load' && s.title) out.push(note(s.level === 'bad' ? 'bad' : '', s.title, s.msg, s.detail && h('p', { class: 'small muted', text: s.detail })));
   // While our own connect runs, the token is briefly in config.json by design (R2a).
@@ -215,15 +211,6 @@ function drawBanners() {
       'Anyone who can open the plugin settings can read it, and it gives full control of openHop. Remove it from the settings, then use Reconnect on the Connection tab so the exposed token is replaced.',
       h('div', { class: 'actions' }, h('button', { type: 'button', class: 'primary', 'data-fk': 'tidy', text: tidying ? 'Removing…' : 'Remove token from settings', disabled: tidying, on: { click: tidyConfig } })),
       tidyMsg && h('p', { class: 'small', role: 'status', text: tidyMsg })));
-  }
-  // A3: a persistent banner per active channel whose notice isn't confirmed, on every tab.
-  for (const name of unposted) {
-    const busy = chBusy.get(name) === 'notice';
-    out.push(note('warn notice-banner', ['Archiving ', chName(name), '. Notice posted: not confirmed'],
-      'Post the notice on ' + name + ' from your own radio or app, then mark it as posted. ' + NEVER_TRANSMITS,
-      h('div', { class: 'actions' },
-        btn('np:' + name, busy ? 'Saving…' : 'Mark notice as posted', 'primary', () => markPosted(name), busy || !running()),
-        notices.has(name) && btn('nt:' + name, 'Show notice text', null, () => showNotice(name)))));
   }
   if (gap) out.push(note('warn', 'There may be a gap in the archive', 'openHop dropped some channel packets before Channel Archive read them (for example while it was stopped or disconnected), so a few messages may be missing.'));
   if (s.level === 'ok' && tab !== 'connection') {
@@ -262,7 +249,6 @@ async function chAction(name, key, action, args, okText) {
   render();
   return r;
 }
-const markPosted = (name) => chAction(name, 'notice', 'notice_posted', {}, () => 'Notice marked as posted. Thank you.').then((r) => { if (r && optin.done === name) drawOptinDone(); return r; });
 const pauseResume = (ch) => (ch.state === 'paused'
   ? chAction(ch.channel, 'state', 'resume', {}, () => 'Resumed: new messages on ' + ch.channel + ' are archived again.')
   : chAction(ch.channel, 'state', 'pause', {}, () => 'Paused: nothing new is stored. What’s already stored is kept, and retention still applies.'));
@@ -309,13 +295,12 @@ async function removeChannel() {
   const r = await chAction(name, 'remove', 'remove', {}, () => '');
   const m = chMsg.get(name);
   chMsg.delete(name);
-  removedMsg = r ? { level: 'ok', text: 'Removed ' + name + ' and deleted its stored messages. They stay tombstoned, so they won’t come back if you archive it again.' }
+  resultMsg = r ? { level: 'ok', text: 'Removed ' + name + ' and deleted its stored messages. They stay tombstoned, so they won’t come back if you archive it again.' }
     : { level: 'bad', text: 'Couldn’t remove ' + name + ': ' + (m ? m.text : 'unknown error') };
-  if (r) notices.delete(name);
   drawChannels();
   if (els.chResult) els.chResult.focus();
 }
-let removedMsg = null;
+let resultMsg = null;
 
 function buildChannels() {
   els.chHead = h('div');
@@ -323,23 +308,23 @@ function buildChannels() {
   els.chResult = h('p', { class: 'result', role: 'status', tabindex: -1 });
   els.addBtn = h('button', { type: 'button', class: 'primary', 'data-fk': 'add', text: 'Archive a channel', on: { click: openOptin } });
   tabPanels.channels.append(panel('channels', 'Archived channels',
-    'Public hashtag channels this repeater stores messages from. Only admins can read them, on this page. Private channels and direct messages are never archived.',
+    'Channels this repeater archives: hashtag channels, and Public if you add it. Only admins can read them, on this page. Private channels and direct messages are never archived.',
     els.chHead, h('div', { class: 'actions' }, els.addBtn), els.chResult, els.chBody));
 }
 function drawChannels() {
   const chs = channels(), t = totals(), live = running();
   // The typed value isn't a dependency: redrawing on each keystroke would move the caret.
   const ed = edit && { name: edit.name, kind: edit.kind, stage: edit.stage, count: edit.count, err: edit.err };
-  if (!changed('channels', [chs, t, live, rtState, ed, [...chBusy], [...chMsg], removedMsg, minute()])) return;
+  if (!changed('channels', [chs, t, live, rtState, ed, [...chBusy], [...chMsg], resultMsg, minute()])) return;
   els.addBtn.disabled = !live;
   rebuild(els.chHead, chs.length > 0 && h('div', { class: 'stats' }, stat(fmtN(chs.length), chs.length === 1 ? 'channel' : 'channels'),
     stat(fmtN(t.messages), 'messages stored'), stat(t.db_bytes ? bytes(t.db_bytes) : '—', 'archive size')));
-  els.chResult.className = 'result ' + (removedMsg ? removedMsg.level : '');
-  els.chResult.textContent = removedMsg ? removedMsg.text : '';
+  els.chResult.className = 'result ' + (resultMsg ? resultMsg.level : '');
+  els.chResult.textContent = resultMsg ? resultMsg.text : '';
   if (rtState === 'loading') { rebuild(els.chBody, h('p', { class: 'muted loading-block', role: 'status', text: 'Loading channels…' })); return; }
   if (!chs.length) {
     rebuildKeep(els.chBody, empty('No channels are archived', live
-      ? 'Archive a public hashtag channel to search its messages here and handle removal requests. You’ll confirm that you will tell its members, and get a notice to post on it.'
+      ? 'Archive a hashtag channel, or Public, to search its messages here.'
       : 'Channels can be added once the Channel Archive service is running.'));
     return;
   }
@@ -347,30 +332,25 @@ function drawChannels() {
 }
 function channelCard(ch) {
   const n = ch.channel, busy = chBusy.get(n), live = running(), e = edit && edit.name === n ? edit : null, msg = chMsg.get(n);
-  const posted = ch.notice_posted_at !== null;
   const range = ch.messages && ch.oldest !== null && ch.newest !== null ? when(ch.oldest) + ' – ' + when(ch.newest) : 'None yet';
   const body = [
     h('div', { class: 'ch-head' }, h('h3', { class: 'ch-title' }, chName(n)),
-      h('span', { class: 'badge ' + (ch.state === 'active' ? 'ok' : '') }, ch.state === 'active' ? 'Archiving' : 'Paused'),
-      posted ? h('span', { class: 'badge', text: 'Notice posted ' + dayOf(ch.notice_posted_at) })
-        : h('span', { class: 'badge warn', text: 'Notice not confirmed' })),
+      h('span', { class: 'badge ' + (ch.state === 'active' ? 'ok' : '') }, ch.state === 'active' ? 'Archiving' : 'Paused')),
     facts([
       ['Messages', h('span', null, h('span', { class: 'strong', text: fmtN(ch.messages) }), ch.messages ? h('span', { class: 'muted', text: '  ·  ' + range }) : null)],
       ['Kept for', ch.retention_days === null ? 'unknown' : days(ch.retention_days)],
-      ['Removal contact', h('bdi', { class: 'wrap', text: ch.contact || '—' })],
     ]),
   ];
   const b = ch.backfill;
   if (b.state !== 'off') {
     const pct = b.total ? Math.min(100, Math.round(b.done / b.total * 100)) : null;
     body.push(h('div', { class: 'backfill' + (b.state === 'failed' ? ' failed' : '') },
-      h('p', { class: 'small', id: 'bf-' + n.slice(1) },
+      h('p', { class: 'small', id: 'bf-' + chId(n) },
         h('span', { class: 'strong', text: { running: 'Backfill running', done: 'Backfilled', failed: 'Backfill failed' }[b.state] }),
         ': ' + (b.state === 'running' ? fmtN(b.done) + (b.total ? ' of ' + fmtN(b.total) : '') + ' packets read from openHop’s retained history'
           : b.state === 'done' ? fmtN(b.done) + ' packets read from openHop’s retained history'
           : 'reading openHop’s retained history stopped after ' + fmtN(b.done) + ' packets.')),
-      b.state === 'running' && h('progress', { max: b.total || 1, value: b.total ? b.done : null, 'aria-labelledby': 'bf-' + n.slice(1), 'aria-valuetext': pct === null ? 'Starting' : pct + '%' }),
-      h('p', { class: 'small muted', text: 'Backfilled messages were sent before this channel’s members had any notice.' })));
+      b.state === 'running' && h('progress', { max: b.total || 1, value: b.total ? b.done : null, 'aria-labelledby': 'bf-' + chId(n), 'aria-valuetext': pct === null ? 'Starting' : pct + '%' })));
   }
   if (ch.evicting) body.push(note('warn', 'The archive is full, so the oldest messages are being deleted',
     'Channel Archive keeps at most 200,000 messages per channel and 1,000,000 in total. Lower the retention of a busy channel to keep a longer history elsewhere.'));
@@ -381,7 +361,6 @@ function channelCard(ch) {
   else {
     const dis = !!busy || !live;
     body.push(h('div', { class: 'actions ch-actions' },
-      !posted && ch.state === 'active' && btn('np2:' + n, busy === 'notice' ? 'Saving…' : 'Mark notice as posted', 'primary', () => markPosted(n), dis),
       btn('pr:' + n, busy === 'state' ? (ch.state === 'paused' ? 'Resuming…' : 'Pausing…') : ch.state === 'paused' ? 'Resume' : 'Pause', null, () => pauseResume(ch), dis),
       btn('ret:' + n, busy === 'retention' ? 'Saving…' : 'Change retention', null, () => openEdit(n, 'retention'), dis),
       btn('rm:' + n, busy === 'remove' ? 'Removing…' : 'Remove', 'danger-ghost push', () => openEdit(n, 'remove'), dis)));
@@ -390,7 +369,7 @@ function channelCard(ch) {
   return h('article', { class: 'ch' + (ch.state === 'paused' ? ' paused' : ''), 'aria-label': n }, body);
 }
 function retentionEditor(ch, e) {
-  const n = ch.channel, id = 'ret-' + n.slice(1), checking = e.stage === 'checking';
+  const n = ch.channel, id = 'ret-' + chId(n), checking = e.stage === 'checking';
   if (e.stage === 'confirm') {
     const d = Number(e.value);
     return h('div', { class: 'confirm', role: 'group', 'aria-label': 'Confirm retention change' },
@@ -412,7 +391,7 @@ function retentionEditor(ch, e) {
       btn('ret-no:' + n, 'Cancel', null, () => closeEdit('ret:'), checking)));
 }
 function removeConfirm(ch, e) {
-  const n = ch.channel, id = 'rm-' + n.slice(1), match = e.value === n;
+  const n = ch.channel, id = 'rm-' + chId(n), match = e.value === n;
   return h('div', { class: 'confirm', role: 'group', 'aria-label': 'Confirm removing ' + n },
     h('p', { class: 'small' }, ['Removing ', h('strong', { text: n }), ' stops archiving it and deletes all its stored messages (' + plural(ch.messages, 'message', 'messages') + '). This can’t be undone. The audit log keeps a record that it was archived.']),
     h('div', { class: 'field' }, h('label', { for: id, text: 'Type ' + n + ' to confirm' }),
@@ -424,14 +403,7 @@ function removeConfirm(ch, e) {
 }
 
 // ---------------------------------------------------------------- opt-in dialog (A3, A4)
-/* The exact A3 / A4 acknowledgement wording. */
-const ACKS = [
-  ['ack_not_told', 'Members are not told by this plugin'],
-  ['ack_will_post', 'I will post the notice below on the channel'],
-  ['ack_will_honour', 'I will honour removal requests'],
-];
-const ACK_BACKFILL = 'These people had no notice';
-const optin = { busy: false, done: null, obscure: false, backfill: false, err: '', copyMsg: '' };
+const optin = { busy: false, ok: false };
 const of = {};   // opt-in form controls
 
 function buildOptin() {
@@ -444,52 +416,39 @@ function buildOptin() {
   of.ret = h('input', { type: 'number', id: 'oi-ret', min: RET_MIN, max: RET_MAX, step: 1, inputmode: 'numeric', value: RET_DEFAULT, 'aria-describedby': 'oi-ret-hint oi-ret-err',
     on: { blur: () => { if (!retOk(Number(of.ret.value)) || of.ret.value.trim() === '') vRet(true); }, input: () => { if (of.ret.getAttribute('aria-invalid')) vRet(true); } } });
   of.retErr = h('p', { class: 'err', id: 'oi-ret-err' });
-  of.contact = h('input', { type: 'text', id: 'oi-contact', maxlength: CONTACT_MAX, autocomplete: 'off', 'aria-describedby': 'oi-contact-hint oi-contact-err',
-    on: { input: () => { if (of.contact.getAttribute('aria-invalid')) vContact(true); } } });
-  of.contactErr = h('p', { class: 'err', id: 'oi-contact-err' });
-  of.acks = ACKS.map(([k, label]) => h('input', { type: 'checkbox', id: 'oi-' + k, name: k, on: { change: () => { if (of.acksErr.textContent) vAcks(true); } } }));
-  of.acksErr = h('p', { class: 'err', id: 'oi-acks-err' });
-  of.backfill = h('input', { type: 'checkbox', id: 'oi-backfill', 'aria-describedby': 'oi-backfill-hint', 'aria-controls': 'oi-bfack-wrap',
-    on: { change: () => { of.bfWrap.hidden = !of.backfill.checked; if (!of.backfill.checked) { of.bfAck.checked = false; fieldError(of.bfAck, of.bfErr, ''); } } } });
-  of.bfAck = h('input', { type: 'checkbox', id: 'oi-bfack', 'aria-describedby': 'oi-bfack-hint oi-bfack-err', on: { change: () => { if (of.bfErr.textContent) vBf(true); } } });
-  of.bfErr = h('p', { class: 'err', id: 'oi-bfack-err' });
-  of.bfWrap = h('div', { id: 'oi-bfack-wrap', class: 'check sub-check', hidden: true }, of.bfAck,
-    h('div', null, h('label', { for: 'oi-bfack', text: ACK_BACKFILL }), of.bfErr,
-      h('p', { class: 'hint', id: 'oi-bfack-hint', text: 'Their past messages were sent before anyone could see your notice. Required to backfill.' })));
+  of.backfill = h('input', { type: 'checkbox', id: 'oi-backfill', 'aria-describedby': 'oi-backfill-hint' });
   of.formErr = h('div', { role: 'alert', class: 'form-alert' });
   of.submit = h('button', { type: 'submit', class: 'primary', text: 'Start archiving' });
   of.cancel = h('button', { type: 'button', text: 'Cancel', on: { click: closeOptin } });
 
   of.form = h('form', { novalidate: true, on: { submit: submitOptin } },
-    h('p', { class: 'measure small muted', text: 'Hashtag channels are public: anyone who knows the name can read them. Archiving makes their history searchable here, which members may not expect, so you’ll be asked to tell them.' }),
+    h('p', { class: 'measure small muted', text: 'Messages on this channel will be stored here and searchable by this repeater’s admins.' }),
     of.formErr,
     h('div', { class: 'field' }, h('label', { for: 'oi-name', text: 'Channel name' }),
-      h('div', { class: 'affix' }, h('span', { class: 'affix-pre', 'aria-hidden': 'true', text: '#' }), of.name), of.nameErr,
-      h('p', { class: 'hint', id: 'oi-name-hint', text: 'Exactly as members use it: 1 to 31 letters, digits, - or _. Case matters: #Bot and #bot are different channels.' })),
+      of.name, of.nameErr,
+      h('p', { class: 'hint', id: 'oi-name-hint', text: 'A hashtag channel as members use it, such as #weather (1 to 31 letters, digits, - or _; case matters), or Public for the Public channel. #public is a hashtag channel, not Public.' })),
     h('div', { class: 'field' }, h('label', { for: 'oi-confirm', text: 'Type the channel name again' }),
-      h('div', { class: 'affix' }, h('span', { class: 'affix-pre', 'aria-hidden': 'true', text: '#' }), of.confirm), of.confirmErr),
+      of.confirm, of.confirmErr),
     h('div', { class: 'field' }, h('label', { for: 'oi-ret', text: 'Keep messages for (days)' }), of.ret, of.retErr,
       h('p', { class: 'hint', id: 'oi-ret-hint', text: '1 to 31. Older messages are deleted automatically.' })),
-    h('div', { class: 'field' }, h('label', { for: 'oi-contact', text: 'Removal contact' }), of.contact, of.contactErr,
-      h('p', { class: 'hint', id: 'oi-contact-hint', text: 'How members can ask you to remove their messages, for example “DM KB1XYZ on the mesh”. It goes into the notice.' })),
-    h('fieldset', { class: 'acks', 'aria-describedby': 'oi-acks-err' }, h('legend', { text: 'Before you start' }),
-      ACKS.map(([k, label], i) => h('div', { class: 'check' }, of.acks[i], h('label', { for: 'oi-' + k, text: label }))), of.acksErr),
-    h('fieldset', { class: 'acks' }, h('legend', { text: 'Earlier messages' }),
+    h('div', { class: 'field' },
       h('div', { class: 'check' }, of.backfill, h('div', null, h('label', { for: 'oi-backfill', text: 'Also import messages openHop already has (backfill)' }),
-        h('p', { class: 'hint', id: 'oi-backfill-hint', text: 'openHop keeps up to 31 days of packets. Off: only messages heard from now on are archived.' }))),
-      of.bfWrap),
+        h('p', { class: 'hint', id: 'oi-backfill-hint', text: 'openHop keeps up to 31 days of packets. Off: only messages heard from now on are archived.' })))),
     h('div', { class: 'actions dialog-actions' }, of.submit, of.cancel));
-  of.done = h('div', { hidden: true });
   of.title = h('h2', { class: 'display panel-title', id: 'oi-title', text: 'Archive a channel' });
   of.dialog = h('dialog', { class: 'dialog', 'aria-labelledby': 'oi-title',
     on: { cancel: (ev) => { if (optin.busy) ev.preventDefault(); }, close: onOptinClosed } },
-  h('div', { class: 'dialog-body' }, of.title, of.form, of.done));
+  h('div', { class: 'dialog-body' }, of.title, of.form));
   document.body.append(of.dialog);
 }
-const nameVal = (input) => input.value.trim().replace(/^#/, '');
+/* What was typed, as a channel name: "public" in any case is Public; otherwise a leading # is kept or added. */
+const nameVal = (input) => {
+  const v = input.value.trim();
+  return !v ? '' : v.toLowerCase() === 'public' ? 'Public' : v.startsWith('#') ? v : '#' + v;
+};
 function vName(show) {
-  const v = nameVal(of.name), full = '#' + v;
-  const msg = !v ? 'Enter the channel name.' : !CH_RE.test(full) ? 'Use only letters, digits, - and _ (1 to 31 of them), with no spaces.'
+  const full = nameVal(of.name);
+  const msg = !full ? 'Enter the channel name.' : !CH_RE.test(full) ? 'Use Public, or a # followed by 1 to 31 letters, digits, - or _, with no spaces.'
     : findChannel(full) ? full + ' is already archived.' : '';
   return show ? fieldError(of.name, of.nameErr, msg) : !msg;
 }
@@ -502,39 +461,27 @@ function vRet() {
   const n = Number(of.ret.value);
   return fieldError(of.ret, of.retErr, of.ret.value.trim() !== '' && retOk(n) ? '' : 'Enter a whole number of days from 1 to 31.');
 }
-function vContact() {
-  const v = of.contact.value.trim();
-  return fieldError(of.contact, of.contactErr, !v ? 'Enter how members can reach you to have their messages removed.' : v.length > CONTACT_MAX ? 'Keep it to 120 characters.' : '');
-}
-function vAcks() {
-  const missing = of.acks.filter((a) => !a.checked);
-  for (const a of of.acks) if (a.checked) a.removeAttribute('aria-invalid'); else a.setAttribute('aria-invalid', 'true');
-  of.acksErr.textContent = missing.length ? 'Tick all three to continue. Each is something you’re agreeing to.' : '';
-  return !missing.length;
-}
-function vBf() { return !of.backfill.checked || fieldError(of.bfAck, of.bfErr, of.bfAck.checked ? '' : 'Tick this to backfill, or turn backfill off.'); }
-
 function openOptin() {
   if (!running()) return;
-  optin.done = null; optin.err = ''; optin.copyMsg = '';
   of.form.reset();
   of.ret.value = String(RET_DEFAULT);
-  of.bfWrap.hidden = true;
-  for (const el of [of.name, of.confirm, of.ret, of.contact, of.bfAck, ...of.acks]) el.removeAttribute('aria-invalid');
-  for (const el of [of.nameErr, of.confirmErr, of.retErr, of.contactErr, of.acksErr, of.bfErr]) el.textContent = '';
+  for (const el of [of.name, of.confirm, of.ret]) el.removeAttribute('aria-invalid');
+  for (const el of [of.nameErr, of.confirmErr, of.retErr]) el.textContent = '';
   of.formErr.replaceChildren();
-  of.form.hidden = false; of.done.hidden = true; of.title.textContent = 'Archive a channel';
   of.dialog.showModal();
   of.name.focus();
 }
 function closeOptin() { if (!optin.busy) of.dialog.close(); }
-function onOptinClosed() { optin.done = null; focusFk(document, 'add'); }
+function onOptinClosed() {
+  if (optin.ok && els.chResult) els.chResult.focus(); else focusFk(document, 'add');
+  optin.ok = false;
+}
 
 async function submitOptin(ev) {
   ev.preventDefault();
   if (optin.busy) return;
   // Validate everything, then focus the first problem.
-  const checks = [[vName(true), of.name], [vConfirm(true), of.confirm], [vRet(true), of.ret], [vContact(true), of.contact], [vAcks(true), of.acks.find((a) => !a.checked)], [vBf(true), of.bfAck]];
+  const checks = [[vName(true), of.name], [vConfirm(true), of.confirm], [vRet(true), of.ret]];
   const bad = checks.find(([ok]) => !ok);
   if (bad) {
     of.formErr.replaceChildren(note('bad', 'Check the highlighted fields', checks.filter(([ok]) => !ok).length === 1 ? null : 'Several fields need attention.'));
@@ -542,64 +489,22 @@ async function submitOptin(ev) {
     return;
   }
   of.formErr.replaceChildren();
-  const name = '#' + nameVal(of.name), backfill = of.backfill.checked;
-  const args = { channel: name, retention_days: Number(of.ret.value), contact: of.contact.value.trim(),
-    ack_not_told: of.acks[0].checked, ack_will_post: of.acks[1].checked, ack_will_honour: of.acks[2].checked, backfill, ack_backfill: backfill ? of.bfAck.checked : false };
+  const name = nameVal(of.name), backfill = of.backfill.checked;
+  const args = { channel: name, retention_days: Number(of.ret.value), backfill };
   optin.busy = true; of.submit.disabled = true; of.cancel.disabled = true; of.submit.textContent = 'Starting…';
   try {
-    const r = await runCmd('optin', args);
-    const notice = str(r.notice, 400);
-    if (notice) notices.set(name, notice);
-    optin.done = name; optin.obscure = r.obscure_warning === true; optin.backfill = backfill; optin.copyMsg = '';
-    await refreshRuntime(); render();
-    drawOptinDone();
-    of.title.textContent = 'Archiving ' + name;
-    of.form.hidden = true; of.done.hidden = false;
-    of.title.setAttribute('tabindex', '-1'); of.title.focus();
+    await runCmd('optin', args);
+    await refreshRuntime();
+    resultMsg = { level: 'ok', text: 'Archiving ' + name + '.' + (backfill ? ' Importing messages openHop already has; progress shows on its card.' : '') };
+    optin.ok = true;
+    of.dialog.close();
+    render();
   } catch (e) {
     of.formErr.replaceChildren(note('bad', 'Not archived', e.message));
     of.formErr.focus();
   }
   optin.busy = false; of.submit.disabled = false; of.cancel.disabled = false; of.submit.textContent = 'Start archiving';
 }
-/* After opt-in, and from a banner's "Show notice text": the notice to copy and post. */
-function showNotice(name) {
-  if (!notices.has(name) || of.dialog.open) return;
-  optin.done = name; optin.obscure = false; optin.backfill = false; optin.copyMsg = '';
-  of.title.textContent = 'Notice for ' + name;
-  of.form.hidden = true; of.done.hidden = false;
-  drawOptinDone();
-  of.dialog.showModal();
-  focusFk(of.done, 'copy');
-}
-function drawOptinDone() {
-  const name = optin.done, text = notices.get(name) || '', ch = findChannel(name), posted = ch && ch.notice_posted_at !== null, busy = chBusy.get(name) === 'notice';
-  const ta = h('textarea', { class: 'notice-text', id: 'oi-notice', readonly: true, rows: 3, 'aria-label': 'Notice text', text });
-  const out = [];
-  if (optin.obscure) out.push(note('warn', name + ' looks like a private channel',
-    'Long or random-looking names are usually picked so that only people who are told the name find the channel. Its members likely think it is private and not recorded. If so, remove it from the Channels tab.'));
-  out.push(h('p', { class: 'measure' }, h('strong', { text: 'Post this notice on ' + name + ' yourself, ' }), 'from your own radio or companion app. ' + NEVER_TRANSMITS + ' Until you mark it as posted, a reminder stays at the top of this page.'));
-  out.push(text ? [ta, h('div', { class: 'actions' }, btn('copy', 'Copy notice', null, () => copyNotice(ta)), h('p', { class: 'small', role: 'status', text: optin.copyMsg }))]
-    : note('warn', 'The service didn’t return the notice text', 'Write your own: say the channel is archived, for how long, and who to ask for removal.'));
-  if (optin.backfill) out.push(note('info', 'Backfill is running', 'Messages openHop already had are being imported. Progress shows on this channel’s card. Their senders had no notice.'));
-  out.push(h('div', { class: 'actions dialog-actions' },
-    posted ? h('p', { class: 'result ok', text: 'Notice marked as posted.' })
-      : btn('posted', busy ? 'Saving…' : 'I’ve posted it', 'primary', () => markPosted(name), busy || !running()),
-    btn('close', posted ? 'Done' : 'Close, I’ll post it later', null, closeOptin)));
-  const m = chMsg.get(name);
-  if (m && m.level === 'bad') out.push(status(m));
-  rebuildKeep(of.done, out);
-}
-async function copyNotice(ta) {
-  let ok = false;
-  try { await navigator.clipboard.writeText(ta.value); ok = true; } catch (_) { /* not a secure context, or denied */ }
-  if (!ok) { ta.focus(); ta.select(); try { ok = document.execCommand('copy'); } catch (_) { ok = false; } }
-  optin.copyMsg = ok ? 'Copied.' : 'Couldn’t copy automatically. The text is selected: press Ctrl+C (or ⌘C) to copy it.';
-  const s = of.done.querySelector('[role="status"]');
-  if (s) s.textContent = optin.copyMsg;
-  if (!ok) { ta.focus(); ta.select(); }
-}
-
 // ---------------------------------------------------------------- Connection tab (R2a, R11, A17)
 let flow = null, flowMsg = null, flowEndedAt = 0, confirming = null;
 const ownIds = new Map();               // token id -> ms: tokens this page just created; not offered as leftovers yet
@@ -805,7 +710,6 @@ function render() {
     drawConnection(); drawService();
     if (tokensState !== 'loading' && Date.now() - tokensAt > 60000) loadTokens();
   }
-  if (of.dialog && of.dialog.open && optin.done) drawOptinDone();
 }
 async function refreshRuntime() {
   try {

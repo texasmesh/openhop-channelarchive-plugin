@@ -1,5 +1,5 @@
-"""The service: reads config.json, answers its `_cmd` mailbox, archives opted-in hashtag
-channels from openHop, and writes runtime.json.
+"""The service: reads config.json, answers its `_cmd` mailbox, archives opted-in channels (the
+Public channel and hashtag channels) from openHop, and writes runtime.json.
 
 Six loops share one asyncio event loop: the config poll, the heartbeat, the plugin manager
 check, the openHop poller, the backfill worker and the retention prune. Everything that can
@@ -60,13 +60,11 @@ _ACTION_ARGS: dict[str, tuple[str, ...]] = {
     "connect": ("token", "token_id"),
     "disconnect": (),
     "refresh": (),
-    "optin": ("channel", "retention_days", "contact", "ack_not_told", "ack_will_post",
-              "ack_will_honour", "backfill", "ack_backfill"),
+    "optin": ("channel", "retention_days", "backfill"),
     "pause": ("channel",),
     "resume": ("channel",),
     "remove": ("channel",),
     "set_retention": ("channel", "days"),
-    "notice_posted": ("channel",),
     "search": ("channel", "q", "sender", "since", "until", "offset", "limit"),
     "delete_preview": ("by", "value", "channel"),
     "delete": ("by", "value", "channel", "suppress"),
@@ -77,9 +75,7 @@ _ACTION_ARGS: dict[str, tuple[str, ...]] = {
 # Results that carry message text or deletion selectors: short-lived, never persisted.
 _TEXT_ACTIONS = ("search", "audit")
 _FILTER_KEYS = ("q", "sender", "since", "until")
-_ACKS = ("ack_not_told", "ack_will_post", "ack_will_honour")
 _DELETE_BY = ("sender", "message", "text")
-_VOWELS = set("aeiouy")
 _ERROR_MAX = 120
 
 
@@ -98,34 +94,6 @@ class _GatedClient:
     def stats(self) -> dict:
         with self._lock:
             return self._client.stats()
-
-
-def obscure_warning(channel: str) -> bool:
-    """A3: does this hashtag look obscure, so its members likely think it is private?
-
-    Deliberately simple: the name (without "#") is longer than OBSCURE_NAME_LEN, or, for a
-    name of at least 5 letters and digits, at least OBSCURE_DIGIT_SHARE of them are digits
-    ("#a1b2c3"), or it mixes letters and digits with no vowel (a, e, i, o, u, y) among the
-    letters ("#k7xq9z"). Short everyday names ("#2m", "#ham", "#test1") don't trip it.
-    """
-    name = channel[1:]
-    if len(name) > C.OBSCURE_NAME_LEN:
-        return True
-    alnum = [c for c in name.lower() if c.isalnum()]
-    if len(alnum) < 5:
-        return False
-    digits = sum(c.isdigit() for c in alnum)
-    letters = [c for c in alnum if c.isalpha()]
-    if digits / len(alnum) >= C.OBSCURE_DIGIT_SHARE:
-        return True
-    return bool(digits and letters and not any(c in _VOWELS for c in letters))
-
-
-def notice_text(site: str, days: int, contact: str) -> str:
-    """A3: the notice the operator posts on the channel themselves (the plugin never
-    transmits)."""
-    return ("This channel is archived by %s for %d %s. Ask %s to remove your messages."
-            % (site or "this repeater", days, "day" if days == 1 else "days", contact))
 
 
 class Service:
@@ -157,7 +125,6 @@ class Service:
         self.archive = Archive(self.data_dir / C.STORE_FILE)
         self.tokens = TokenStore(self.data_dir)
         self._http_lock = threading.Lock()  # A18
-        self._site_name = ""  # /api/stats site_name, sanitised; for the notice
         self.views: dict[str, Any] = {"channels": [], "totals": {"messages": 0, "db_bytes": 0},
                                       "suppressed": [], "gap": False}
         self.connection: dict[str, Any] = {
@@ -273,9 +240,6 @@ class Service:
         return _GatedClient(OpenHopClient(url, token, allowed_paths=C.ALLOWED_GET_PATHS),
                             self._http_lock)
 
-    def _note_stats(self, stats: dict) -> None:
-        self._site_name = sanitize.clean_name(stats.get("site_name"), C.SENDER_MAX)
-
     # ---------------------------------------------------------------- poller (A6, A7, A18)
 
     async def _poll_loop(self) -> None:
@@ -360,7 +324,7 @@ class Service:
             start = start if isinstance(start, (int, float)) else ch["acked_at"]
             floors.append(max(start, now - ch["retention_days"] * C.DAY_S))
         if not floors:  # nothing to collect: just check the token and openHop
-            self._note_stats(client.stats())
+            client.stats()
             return
         cursor = self.archive.get_cursor(K_LIVE)
         cursor = cursor if isinstance(cursor, (int, float)) else None
@@ -484,8 +448,7 @@ class Service:
             count = per.get("messages", 0)
             channels.append({
                 "channel": ch["channel"], "state": ch["state"],
-                "retention_days": ch["retention_days"], "contact": ch["contact"],
-                "notice_posted_at": ch["notice_posted_at"], "messages": count,
+                "retention_days": ch["retention_days"], "messages": count,
                 "oldest": per.get("oldest"), "newest": per.get("newest"),
                 # A7: new rows push out old ones while at a cap.
                 "evicting": count > 0 and (count >= C.CHANNEL_ROWS_MAX or at_total_cap),
@@ -656,7 +619,7 @@ class Service:
             return _error("token_id must be a positive integer")
         url = self.openhop_url
         try:
-            stats = await asyncio.to_thread(lambda: self._client(url, token).stats())
+            await asyncio.to_thread(lambda: self._client(url, token).stats())
         except OpenHopAuthError as exc:
             return _error("openHop rejected the token (%s)" % exc)
         except OpenHopError as exc:
@@ -665,7 +628,6 @@ class Service:
             self.tokens.save(token, token_id)
         except (TokenStoreError, ValueError) as exc:
             return _error(str(exc)[:_ERROR_MAX])
-        self._note_stats(stats)
         self._token_gen += 1
         self._failures = 0
         self.connection.update(state="connected", token_id=token_id, error=None)
@@ -699,56 +661,23 @@ class Service:
         self._request_poll()
         return _ok({"polled": True})
 
-    # ---- channels (A3, A4, A5)
+    # ---- channels (A4, A5)
 
     async def _cmd_optin(self, args: dict[str, Any]) -> dict[str, Any]:
         channel = _channel_arg(args.get("channel"))
         days = args.get("retention_days", C.RETENTION_DAYS_DEFAULT)
         _days_arg(days, "retention_days")
-        contact = args.get("contact")
-        if not (isinstance(contact, str) and 1 <= len(contact) <= C.CONTACT_MAX):
-            raise ArchiveError("contact must be text of 1-%d characters" % C.CONTACT_MAX)
-        contact = sanitize.clean_text(contact, C.CONTACT_MAX)
-        if not contact:
-            raise ArchiveError("contact must be text of 1-%d characters" % C.CONTACT_MAX)
-        for ack in _ACKS:
-            if args.get(ack) is not True:
-                raise ArchiveError("every acknowledgement must be true: " + ", ".join(_ACKS))
         backfill = args.get("backfill", False)
         if type(backfill) is not bool:
             raise ArchiveError("backfill must be true or false")
-        ack_backfill = args.get("ack_backfill", False)
-        if type(ack_backfill) is not bool:
-            raise ArchiveError("ack_backfill must be true or false")
-        if backfill and not ack_backfill:
-            raise ArchiveError("a backfill needs ack_backfill: these people had no notice")
-        obscure = obscure_warning(channel)
-        site = await self._site()
         now = self._clock()
-        detail = {"channel": channel, "retention_days": days, "contact": contact,
-                  **{ack: True for ack in _ACKS}, "backfill": backfill,
-                  "ack_backfill": ack_backfill, "obscure_warning": obscure}
+        detail = {"channel": channel, "retention_days": days, "backfill": backfill}
         await asyncio.to_thread(self.archive.opt_in, channel, retention_days=days,
-                                contact=contact, backfill=backfill, detail=detail, now=now)
+                                backfill=backfill, detail=detail, now=now)
         logger.info("opted in %s (%d days%s)", channel, days, ", backfill" if backfill else "")
         if backfill:
             self._bf_wake.set()
-        return _ok({"channel": channel, "notice": notice_text(site, days, contact),
-                    "obscure_warning": obscure})
-
-    async def _site(self) -> str:
-        """The repeater's site name for the notice: asked of openHop when connected, else the
-        last one seen, else "" (the notice then says "this repeater")."""
-        record = self.tokens.load()
-        if record is not None:
-            url = self.openhop_url
-            try:
-                stats = await asyncio.to_thread(
-                    lambda: self._client(url, record["token"]).stats())
-                self._note_stats(stats)
-            except OpenHopError:
-                pass
-        return self._site_name
+        return _ok({"channel": channel})
 
     async def _cmd_pause(self, args: dict[str, Any]) -> dict[str, Any]:
         return await self._set_state(args, "paused")
@@ -779,11 +708,6 @@ class Service:
         if deleted:
             self._drop_text_results()
         return _ok({"channel": channel, "days": days, "deleted": deleted})
-
-    async def _cmd_notice_posted(self, args: dict[str, Any]) -> dict[str, Any]:
-        channel = _channel_arg(args.get("channel"))
-        at = await asyncio.to_thread(self.archive.notice_posted, channel, self._clock())
-        return _ok({"channel": channel, "notice_posted_at": at})
 
     # ---- search (A13)
 
@@ -972,8 +896,9 @@ class Service:
 # ---------------------------------------------------------------------- arg validation
 
 def _channel_arg(value: Any) -> str:
-    if type(value) is not str or not mk_channels.HASHTAG_RE.fullmatch(value):
-        raise ArchiveError("channel must be # and 1-31 of A-Z, a-z, 0-9, _ or -")
+    if type(value) is not str or not (
+            value == C.PUBLIC_CHANNEL or mk_channels.HASHTAG_RE.fullmatch(value)):
+        raise ArchiveError("channel must be Public, or # and 1-31 of A-Z, a-z, 0-9, _ or -")
     return value
 
 

@@ -10,7 +10,7 @@ import pytest
 
 from channelarchive import constants as C
 from channelarchive.manager import PluginManager, manager_socket
-from channelarchive.service import Service, notice_text, obscure_warning
+from channelarchive.service import Service
 from channelarchive.store import K_LIVE
 from channelarchive._vendor.meshkit.token import TOKEN_FILE, TokenStore
 
@@ -20,7 +20,7 @@ NOW = 1_797_030_900.0
 DAY = 86400.0
 TOKEN = "a1b2c3d4" * 8  # openHop's shape: 64 hex chars
 TOKEN_ID = 7
-ACKS = {"ack_not_told": True, "ack_will_post": True, "ack_will_honour": True}
+PUBLIC_KEY = bytes.fromhex("8b3387e9c5cdea6ac9e5edbaa115cd72")
 _suffix = itertools.count()
 
 
@@ -80,8 +80,7 @@ async def ok(service, action, args=None):
 
 
 async def optin(service, channel="#test", **kw):
-    return await ok(service, "optin", {"channel": channel, "contact": "ops@example",
-                                       **ACKS, **kw})
+    return await ok(service, "optin", {"channel": channel, **kw})
 
 
 def channel_view(openhop, name="#test"):
@@ -320,7 +319,7 @@ async def test_polling_archives_only_opted_in_channels(openhop, openhop_http):
     assert (view["messages"], view["newest"], view["evicting"]) == (1, NOW + 5, False)
     assert runtime(openhop)["totals"]["messages"] == 1
     # A16: exactly these paths, type=5 forced, limit <= 1000, all with the token header.
-    assert set(openhop_http.paths()) == {"/api/stats", "/api/filtered_packets"}
+    assert set(openhop_http.paths()) == {"/api/filtered_packets"}
     for r in openhop_http.requests:
         assert r["headers"]["x-api-key"] == TOKEN
         if r["path"] == "/api/filtered_packets":
@@ -468,93 +467,93 @@ async def test_delete_args_are_strict(openhop, args, error):
 # ---------------------------------------------------------------------- opt-in (A3, A4)
 
 @pytest.mark.parametrize("change, error", [
-    ({"ack_not_told": False}, "every acknowledgement"),
-    ({"ack_will_post": None}, "every acknowledgement"),
-    ({"ack_will_honour": "true"}, "every acknowledgement"),
-    ({"ack_will_honour": 1}, "every acknowledgement"),
-    ({"backfill": True}, "a backfill needs ack_backfill"),
-    ({"backfill": True, "ack_backfill": False}, "a backfill needs ack_backfill"),
     ({"backfill": "yes"}, "backfill must be"),
+    ({"backfill": 1}, "backfill must be"),
     ({"retention_days": 0}, "retention_days must be"),
     ({"retention_days": 32}, "retention_days must be"),
     ({"retention_days": 7.0}, "retention_days must be"),
-    ({"contact": ""}, "contact must be"),
-    ({"contact": "x" * 121}, "contact must be"),
-    ({"contact": "\x07\x07"}, "contact must be"),
-    ({"channel": "test"}, "channel must be"),
-    ({"channel": "#bad name"}, "channel must be"),
-    ({"channel": "#" + "x" * 32}, "channel must be"),
+    ({"channel": "test"}, "channel must be Public, or #"),
+    ({"channel": "public"}, "channel must be Public, or #"),
+    ({"channel": "PUBLIC"}, "channel must be Public, or #"),
+    ({"channel": "Public "}, "channel must be Public, or #"),
+    ({"channel": "#bad name"}, "channel must be Public, or #"),
+    ({"channel": "#" + "x" * 32}, "channel must be Public, or #"),
+    # The pre-1.1 acknowledgement and contact args are gone: unknown args.
+    ({"contact": "ops@example"}, "unknown args: contact"),
+    ({"ack_not_told": True, "ack_will_post": True}, "unknown args: ack_not_told, ack_will_post"),
+    ({"ack_backfill": True}, "unknown args: ack_backfill"),
 ])
-async def test_optin_refuses_without_every_ack(openhop, change, error):
+async def test_optin_refuses_bad_args(openhop, change, error):
     service = make(openhop)
-    args = {"channel": "#test", "contact": "ops@example", **ACKS, **change}
-    for ack in ACKS:
-        if args.get(ack) is None:
-            args.pop(ack, None)
-    result = await run_cmd(service, "optin", args)
+    result = await run_cmd(service, "optin", {"channel": "#test", **change})
     assert result["ok"] is False and result["error"].startswith(error), result
     assert service.archive.channels() == []
     assert service.archive.audit_page(0, 10)["total"] == 0
 
 
-async def test_optin_missing_acks_are_refused(openhop):
-    service = make(openhop)
-    for ack in ACKS:
-        args = {"channel": "#test", "contact": "ops", **ACKS}
-        del args[ack]
-        assert (await run_cmd(service, "optin", args))["ok"] is False
-    assert service.archive.channels() == []
-
-
-async def test_optin_notice_uses_the_site_name(openhop, openhop_http):
+async def test_optin_needs_only_a_channel(openhop, openhop_http):
     service = await connected(openhop, openhop_http)
-    result = await optin(service, "#test", retention_days=14, contact="Zach on #ops")
-    assert result == {"channel": "#test", "obscure_warning": False, "notice":
-                      "This channel is archived by Oink Hill for 14 days. "
-                      "Ask Zach on #ops to remove your messages."}
-    assert (await run_cmd(service, "optin", {"channel": "#test", "contact": "x", **ACKS})
+    result = await run_cmd(service, "optin", {"channel": "#test"})
+    assert result["ok"] is True and result["result"] == {"channel": "#test"}
+    assert (await run_cmd(service, "optin", {"channel": "#test"})
             )["error"] == "channel is already archived"
     view = channel_view(openhop)
-    assert (view["state"], view["retention_days"], view["contact"], view["notice_posted_at"],
-            view["backfill"]) == ("active", 14, "Zach on #ops", None,
-                                  {"state": "off", "done": 0, "total": 0})
+    assert (view["state"], view["retention_days"], view["backfill"]) == (
+        "active", C.RETENTION_DAYS_DEFAULT, {"state": "off", "done": 0, "total": 0})
 
 
-async def test_optin_notice_without_a_site_name(openhop, openhop_http):
-    service = make(openhop)  # not connected
-    result = await optin(service, "#test")
-    assert result["notice"] == ("This channel is archived by this repeater for 7 days. "
-                                "Ask ops@example to remove your messages.")
-    service = await connected(openhop, openhop_http)
-    openhop_http.site_name = "‮\x00  "
-    result = await optin(service, "#two", retention_days=1)
-    assert result["notice"].startswith("This channel is archived by this repeater for 1 day.")
+async def test_the_runtime_view_has_no_contact_or_notice(openhop):
+    service = make(openhop)
+    await optin(service, retention_days=14)
+    view = channel_view(openhop)
+    assert view["retention_days"] == 14
+    assert set(view) == {"channel", "state", "retention_days", "messages", "oldest", "newest",
+                         "evicting", "backfill"}
 
 
-def test_notice_text():
-    assert notice_text("", 3, "me") == ("This channel is archived by this repeater for 3 days."
-                                        " Ask me to remove your messages.")
-
-
-@pytest.mark.parametrize("name, obscure", [
-    ("#test", False), ("#2m", False), ("#ham", False), ("#test1", False), ("#bot", False),
-    ("#Mesh_Ops-2", False), ("#austin-mesh", False),
-    ("#abcdefghijklmnopq", True),   # longer than 16
-    ("#a1b2c3", True),              # half digits
-    ("#k7xq9z", True),              # letters and digits, no vowel
-    ("#839201", True),
-])
-def test_obscure_warning(name, obscure):
-    assert obscure_warning(name) is obscure
-
-
-async def test_notice_posted(openhop):
+async def test_notice_posted_is_an_unknown_action(openhop):
     service = make(openhop)
     await optin(service)
-    assert await ok(service, "notice_posted", {"channel": "#test"}) == {
-        "channel": "#test", "notice_posted_at": NOW}
-    assert channel_view(openhop)["notice_posted_at"] == NOW
-    assert (await run_cmd(service, "notice_posted", {"channel": "#none"}))["ok"] is False
+    result = await run_cmd(service, "notice_posted", {"channel": "#test"})
+    assert result["ok"] is False and result["error"] == "unknown action"
+
+
+async def test_public_opts_in_and_is_archived(openhop, openhop_http):
+    clock = Clock(NOW)
+    service = await connected(openhop, openhop_http, clock=clock)
+    assert await optin(service, "Public") == {"channel": "Public"}
+    openhop_http.packets = [packet(None, "alice", "hi all", heard=NOW + 1, secret=PUBLIC_KEY),
+                            packet("#public", "bob", "not Public", heard=NOW + 2)]
+    clock.t = NOW + 10
+    await service.poll()
+    assert [m["text"] for m in (await search(service, "Public"))["messages"]] == ["hi all"]
+    assert channel_view(openhop, "Public")["messages"] == 1
+
+
+async def test_hashtag_public_is_a_hashtag_channel(openhop, openhop_http):
+    clock = Clock(NOW)
+    service = await connected(openhop, openhop_http, clock=clock)
+    await optin(service, "#public")
+    openhop_http.packets = [packet(None, "alice", "on Public", heard=NOW + 1,
+                                   secret=PUBLIC_KEY),
+                            packet("#public", "bob", "on #public", heard=NOW + 2)]
+    clock.t = NOW + 10
+    await service.poll()
+    found = await search(service, "#public")
+    assert [m["text"] for m in found["messages"]] == ["on #public"]
+    assert (await run_cmd(service, "search", {"channel": "Public"}))["ok"] is False
+
+
+async def test_lowercase_public_is_rejected_by_every_channel_action(openhop):
+    service = make(openhop)
+    await optin(service, "Public")
+    for action, extra in [("pause", {}), ("resume", {}), ("remove", {}), ("search", {}),
+                          ("set_retention", {"days": 3}),
+                          ("export_done", {"rows": 0, "filter": {}})]:
+        result = await run_cmd(service, action, {"channel": "public", **extra})
+        assert result["ok"] is False and result["error"].startswith(
+            "channel must be Public, or #"), (action, result)
+    await ok(service, "pause", {"channel": "Public"})
 
 
 # ---------------------------------------------------------------------- backfill (A4)
@@ -567,7 +566,7 @@ async def test_backfill_pages_back_with_progress(openhop, openhop_http, monkeypa
     noise = [packet("#other", "z", "noise", heard=NOW - 2.2 * DAY)]
     expired = [packet("#test", "a", "too old", heard=NOW - 3.5 * DAY)]
     openhop_http.packets = old + noise + expired
-    await optin(service, "#test", retention_days=3, backfill=True, ack_backfill=True)
+    await optin(service, "#test", retention_days=3, backfill=True)
     assert channel_view(openhop)["backfill"] == {"state": "running", "done": 0, "total": 3}
     progress = []
     for _ in range(10):
@@ -602,20 +601,20 @@ async def test_backfill_skips_tombstones_on_reoptin_and_stops_on_remove(openhop,
     await ok(service, "remove", {"channel": "#test"})
     assert runtime(openhop)["channels"] == []
     clock.t = NOW + 100
-    await optin(service, backfill=True, ack_backfill=True)
+    await optin(service, backfill=True)
     await service.backfill_step()
     assert channel_view(openhop)["backfill"]["state"] == "done"
     assert (await search(service))["total"] == 0  # both were tombstoned by the remove
 
     await ok(service, "remove", {"channel": "#test"})
-    await optin(service, "#test", backfill=True, ack_backfill=True)
+    await optin(service, "#test", backfill=True)
     await ok(service, "remove", {"channel": "#test"})
     assert await service.backfill_step() is None
 
 
 async def test_backfill_waits_while_paused_and_fails_after_errors(openhop, openhop_http):
     service = await connected(openhop, openhop_http)
-    await optin(service, backfill=True, ack_backfill=True)
+    await optin(service, backfill=True)
     await ok(service, "pause", {"channel": "#test"})
     assert await service.backfill_step() is None
     await ok(service, "resume", {"channel": "#test"})
@@ -626,18 +625,18 @@ async def test_backfill_waits_while_paused_and_fails_after_errors(openhop, openh
 
 
 async def test_one_request_in_flight(openhop, openhop_http, monkeypatch):
-    """A18: the poller, the backfill and opt-in's stats call never overlap."""
+    """A18: the poller and the backfill never overlap."""
     monkeypatch.setattr(C, "PACKETS_LIMIT", 2)
     clock = Clock(NOW)
     service = await connected(openhop, openhop_http, clock=clock)
-    await optin(service, backfill=True, ack_backfill=True)
+    await optin(service, backfill=True)
     openhop_http.packets = [packet("#test", "a", "m%d" % i, heard=NOW + (i - 5) * 3600)
                             for i in range(10)]
     openhop_http.delay = 0.03
     openhop_http.requests.clear()
     clock.t = NOW + 10 * 3600
     await asyncio.gather(service.poll(), service.backfill_step(), service.backfill_step(),
-                         service._site(), service.poll())
+                         service.poll())
     assert len(openhop_http.requests) >= 5
     assert openhop_http.max_inflight == 1
 
@@ -749,9 +748,7 @@ async def test_every_state_change_is_audited(openhop, openhop_http):
     write_config(openhop, openhop_url=openhop_http.url)
     await service.reload_config()
     steps = [("connect", {"token": TOKEN, "token_id": TOKEN_ID}),
-             ("optin", {"channel": "#test", "contact": "ops", **ACKS, "backfill": True,
-                        "ack_backfill": True}),
-             ("notice_posted", {"channel": "#test"}),
+             ("optin", {"channel": "#test", "backfill": True}),
              ("set_retention", {"channel": "#test", "days": 3}),
              ("pause", {"channel": "#test"}),
              ("resume", {"channel": "#test"}),
@@ -767,14 +764,15 @@ async def test_every_state_change_is_audited(openhop, openhop_http):
     await ok(service, "audit", {})
     page = await ok(service, "audit", {"offset": 0, "limit": 200})
     actions = [e["action"] for e in reversed(page["entries"])]
-    assert actions == ["connect", "optin", "backfill", "notice_posted", "set_retention",
+    assert actions == ["connect", "optin", "backfill", "set_retention",
                        "pause", "resume", "delete", "unsuppress", "export", "remove",
                        "disconnect"]
-    assert page["total"] == 12
+    assert page["total"] == 11
     optin_detail = page["entries"][-2]["detail"]
-    assert optin_detail["ack_not_told"] is optin_detail["ack_backfill"] is True
+    assert optin_detail == {"channel": "#test", "retention_days": C.RETENTION_DAYS_DEFAULT,
+                            "backfill": True}
     assert page["entries"][0]["at"] == NOW + len(steps)
-    second = await ok(service, "audit", {"offset": 10, "limit": 5})
+    second = await ok(service, "audit", {"offset": 9, "limit": 5})
     assert [e["action"] for e in second["entries"]] == ["optin", "connect"]
     assert (await run_cmd(service, "audit", {"limit": "5"}))["ok"] is False
 
@@ -803,7 +801,7 @@ async def test_the_token_never_reaches_runtime_results_or_logs(openhop, openhop_
     openhop_http.packets = [packet("#test", "a", "hi", heard=NOW + 1)]
     await run_cmd(service, "connect", {"token": TOKEN[:-1] + "!", "token_id": 1})
     await run_cmd(service, "connect", {"token": TOKEN, "token_id": TOKEN_ID})
-    await optin(service, backfill=True, ack_backfill=True)
+    await optin(service, backfill=True)
     clock.t = NOW + 10
     await service.poll()
     await service.backfill_step()

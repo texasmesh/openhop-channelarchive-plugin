@@ -41,7 +41,6 @@ BACKFILL_MAX_FAILURES = 5
 # ---- archive (A2, A5, A7, A13) ----
 STORE_FILE = "archive.db"
 RETENTION_DAYS_DEFAULT, RETENTION_DAYS_RANGE = 7, (1, 31)
-CONTACT_MAX = 120
 SENDER_MAX = 32
 TEXT_MAX = 256
 CHANNEL_ROWS_MAX = 200_000
@@ -55,6 +54,6 @@ EXPORT_ROWS_MAX = 10_000
 SUPPRESSED_RUNTIME_MAX = 1000
 DAY_S = 86400.0
 
-# A3: an obscure-looking hashtag (its members likely think it is private).
-OBSCURE_NAME_LEN = 16
-OBSCURE_DIGIT_SHARE = 0.4
+# The Public channel, archived by this exact name. Its key is MeshCore's fixed, published
+# one (store.PUBLIC_SECRET), not derived from the name. "#public" is a hashtag channel.
+PUBLIC_CHANNEL = "Public"

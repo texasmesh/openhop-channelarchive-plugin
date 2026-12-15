@@ -6,7 +6,7 @@
 services = []
 
 [plugin]
-summary = "Channel Archive keeps an admin-only, searchable archive of the public hashtag channels you opt in, with consent notices, retention limits, removal requests and an audit log. It reads the channel packets openHop has already logged, through openHop's own API on this repeater, and never transmits on the mesh."
+summary = "Channel Archive keeps an admin-only, searchable archive of the hashtag channels and the Public channel you opt in, with retention limits, removal requests and an audit log. It reads the channel packets openHop has already logged, through openHop's own API on this repeater, and never transmits on the mesh."
 copyright = "Copyright (c) 2026 openhop-channelarchive-plugin contributors"
 license = "MIT"
 
@@ -32,8 +32,8 @@ url = "https://github.com/zfouts/opencatalog"
 
 [[egress]]
 to = "openHop on this repeater (127.0.0.1:8000 by default; loopback only)"
-what = "GET /api/filtered_packets (group-text packets) and /api/stats (to check the token and read the site name for the consent notice), with the API token in X-API-Key and User-Agent meshkit/<version>. Stays on this machine."
-when = "Packets every poll_seconds (default 15) while a channel is active, and page by page during a backfill you turn on; stats when no channel is active, when you opt a channel in (for the notice), and once to test a new token"
+what = "GET /api/filtered_packets (group-text packets) and /api/stats (to check the token), with the API token in X-API-Key and User-Agent meshkit/<version>. Stays on this machine."
+when = "Packets every poll_seconds (default 15) while a channel is active, and page by page during a backfill you turn on; stats when no channel is active, and once to test a new token"
 
 [[egress]]
 to = "openHop's plugin manager on this repeater (local socket plugin-manager.sock)"
@@ -47,7 +47,7 @@ when = "Only when you export"
 
 [[egress]]
 to = "The mesh"
-what = "Nothing. Channel Archive never transmits; you post the consent notice on the channel yourself."
+what = "Nothing. Channel Archive never transmits."
 when = "Never"
 
 [[egress]]
@@ -71,7 +71,7 @@ url = "https://github.com/zfouts/openhop-channelarchive-plugin/blob/main/ui/icon
 notes = "ui/icon.png. Generated programmatically for this project (a stdlib PNG script); no third-party assets. Part of this project, under its license."
 
 [[acknowledgements]]
-text = "The MeshCore protocol (MIT), whose hashtag channels Channel Archive decrypts (through openhop-core)."
+text = "The MeshCore protocol (MIT), whose hashtag channels and published Public channel key Channel Archive uses to decrypt (through openhop-core)."
 url = "https://github.com/meshcore-dev/MeshCore"
 
 [[acknowledgements]]

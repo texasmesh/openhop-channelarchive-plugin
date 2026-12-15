@@ -436,7 +436,7 @@ let audit = null, auditState = 'idle', auditErr = '', auditAt = 0, auditOffset =
 function buildAudit() {
   els.auditBody = h('div');
   tabPanels.audit.append(panel('audit', 'Audit log',
-    'Every opt-in and its acknowledgements, retention change, backfill, export, deletion, pause and removal, kept for 400 days. It can’t say which admin acted.',
+    'Every opt-in, retention change, backfill, export, deletion, pause and removal, kept for 400 days. It can’t say which admin acted.',
     h('div', { class: 'actions' }, btn('a-refresh', 'Refresh', null, () => loadAudit(auditOffset))), els.auditBody));
 }
 function maybeLoadAudit() { if (!auditBusy && running() && (auditState === 'idle' || Date.now() - auditAt > 15000)) loadAudit(auditOffset); }

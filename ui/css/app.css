@@ -151,15 +151,6 @@ input[type="checkbox"][aria-invalid="true"] { box-shadow: none; outline: 2px sol
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 .actions + .hint { margin-top: var(--s2); }
 .actions > p { margin: 0; }
-/* "#" in front of the channel-name fields. */
-.affix { display: flex; align-items: stretch; }
-.affix-pre { display: inline-flex; align-items: center; padding: 0 var(--s3); font-weight: 700; color: var(--muted); background: var(--raised);
-  border: 1px solid var(--line-strong); border-right: 0; border-radius: var(--r-sm) 0 0 var(--r-sm); }
-.affix input { border-top-left-radius: 0; border-bottom-left-radius: 0; }
-fieldset.acks { border: 1px solid var(--line); border-radius: var(--r); padding: var(--s3) var(--s4) var(--s1); margin: 0 0 var(--s4); min-width: 0; }
-fieldset.acks legend { font-weight: 600; font-size: var(--t1); color: var(--ink-2); padding: 0 var(--s1); }
-fieldset.acks .err { margin: 0 0 var(--s3); }
-.sub-check { margin-left: var(--s6); padding-left: var(--s3); border-left: 2px solid var(--amber); }
 
 /* ---------------------------------------------------------------- tabs */
 .tabs { display: flex; gap: var(--s1); overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: none; }
@@ -237,7 +228,6 @@ progress::-moz-progress-bar { background: var(--signal); border-radius: 999px; }
 .form-alert:empty { display: none; }
 .form-alert .note { margin: 0 0 var(--s4); }
 .form-alert:focus { outline: none; }
-.notice-text { margin: var(--s2) 0 var(--s3); font-size: var(--t2); background: var(--surface); }
 
 /* ---------------------------------------------------------------- search */
 .sgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); gap: 0 var(--s4); }
@@ -319,7 +309,6 @@ table.grid { width: 100%; border-collapse: collapse; font-size: var(--t2); }
   .pager .actions { flex-wrap: nowrap; width: 100%; }
   .pager .actions button { flex: 1 1 0; }
   .msg-act button.small-btn { width: auto; }
-  .sub-check { margin-left: var(--s2); }
   button { width: 100%; }
   .tab, .seg-opt button { width: auto; }
   .stat { min-width: 0; flex: 1 1 40%; }
