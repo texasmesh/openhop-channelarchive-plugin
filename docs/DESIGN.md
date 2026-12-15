@@ -41,3 +41,64 @@ from `openhop-plugin-starter`, sharing meshkit (vendored) with Mesh Lens and Mes
 5. Deletion requests: by sender name, which anyone can spoof. Is deleting by name enough, and
    should deletes also drop the packet_hash dedupe rows?
 6. Anything about the API-token use (packets endpoint at a 15 s poll) beyond Mesh Lens's model.
+
+---
+
+## Revision 1: threat-model requirements (accepted in full; these override the draft)
+
+Mesh Lens's R2-R12 (openhop-meshlens-plugin/docs/DESIGN.md, Revision 1) apply as-is to the
+token, URL, rendering, sanitising and `_cmd` handling. New here:
+
+- **A1 Rendering:** R6, plus search hits are highlighted by splitting text into text nodes and
+  `<mark>` elements built with `h()`. No auto-linking. Export filenames use only `[a-z0-9-]`.
+- **A2 Tombstones:** every delete records the packet_hash in `deleted_hashes`, kept 400 days.
+  Ingest and backfill skip tombstoned hashes and suppressed senders. Removing a channel
+  tombstones its hashes. Suppressions survive remove and re-add.
+- **A3 Opt-in dialog** (per channel). It requires:
+  - typing the channel name;
+  - ticking "Members are not told by this plugin", "I will post the notice below on the
+    channel" and "I will honour removal requests";
+  - a removal contact (free text).
+  It then shows the notice text to copy: "This channel is archived by <repeater> for N days.
+  Ask <contact> to remove your messages." A banner says "Archiving #x. Notice posted: not
+  confirmed / <date>" until the operator ticks "posted". The plugin never transmits.
+  Opting in to an obscure-looking hashtag (long or random-looking) shows a warning that its
+  members likely think it is private.
+- **A4 Backfill:** off by default; it needs its own acknowledgement ("these people had no
+  notice") and is labelled on the page.
+- **A5 Retention:** 7 days by default, range 1-31 days. Lowering it deletes older rows at once,
+  then runs `wal_checkpoint(TRUNCATE)`. `secure_delete` is on.
+- **A6 Polling:** `meshkit.openhop.iter_group_text` (pages backwards; cursor = newest − 1 s;
+  dedupe by packet_hash).
+- **A7 Caps:** text ≤ 256 chars and sender ≤ 32 (sanitised); ≤ 200k rows per channel and
+  ≤ 1M rows in total, oldest evicted; the page shows when eviction happens.
+- **A8 Unverified sender:** the UI and exports say "claimed sender, unverified". Rows that
+  aren't UTF-8 or lack `name: ` are dropped.
+- **A9 Audit:** an append-only `audit` table (opt-in and its acknowledgements, retention changes,
+  backfill, export with channel, filter and row count, delete with selector and count, pause,
+  remove), kept 400 days and shown on the page.
+- **A10-A12 Export:** one channel and the current filter only, ≤ 10k rows, behind a confirm
+  ("This file is outside retention and deletion requests; you are responsible for it").
+  CSV cells starting with `= + - @ \t \r` are prefixed with `'`, every field is quoted, and the file is
+  UTF-8 with a BOM. The file is built client-side as a Blob, and every export is audited.
+- **A13 Search:** `LIKE ? ESCAPE '\'` (escape `\` first, then `%` and `_`), query ≤ 64
+  chars, time range clamped, page ≤ 200, sender filter an exact case-insensitive match.
+- **A14-A15 Deletion:** by sender (exact, case-insensitive, preview count first, all
+  channels by default), by single message, and by text search. "Stop archiving this sender"
+  is on by default and adds the sender to the suppression list.
+- **A16 Token allowlist:** exactly GET `/api/filtered_packets` (with `type=5` forced and `limit`
+  ≤ 1000) and `/api/stats`.
+- **A17 Token name:** `Channel Archive plugin (channelarchive) <date>`. The token is never shared
+  with other plugins.
+- **A18 Load:** one request in flight at a time; backfill pages 1 s apart; errors back off
+  up to 5 min. Only the opted-in hashtag keys are ever used to decrypt (a test asserts no
+  other key source exists).
+
+Accepted as inherent:
+- hashtag channels are readable by anyone who knows the name, so this adds search, not access;
+- senders can't be verified;
+- admins are fully trusted, and the audit can't name which admin acted;
+- same-user plugins can read the DB;
+- secure_delete is best-effort on flash;
+- exported files can't be recalled;
+- backups and snapshots of the data dir carry the archive.
