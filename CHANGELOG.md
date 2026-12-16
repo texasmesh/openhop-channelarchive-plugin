@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.1
+
+Docs only; the plugin itself is unchanged.
+
+- The user guide moved from the README to `docs/USING.md`. `docs/site.json` publishes it, with the licenses and data page, as this plugin's wiki on [openbot.party](https://openbot.party/plugins/channelarchive/), pinned to this release.
+- CI checks `docs/site.json` and the pages it lists (`scripts/check_site_docs.py`).
+
 ## 1.2.0
 
 - **Sortable tables.** Click a column heading to sort by it, and again to reverse; on a phone, use the **Sort by** menu above the table. The order stays while the page refreshes. This covers the About tab; the audit log stays newest first, because it is loaded a page at a time and sorting one page would mislead.
