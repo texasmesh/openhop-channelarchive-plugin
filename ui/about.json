@@ -2,8 +2,8 @@
   "schema": 1,
   "name": "Channel Archive",
   "id": "channelarchive",
-  "version": "1.2.0",
-  "repository": "zfouts/openhop-channelarchive-plugin",
+  "version": "1.2.2",
+  "repository": "texasmesh/openhop-channelarchive-plugin",
   "summary": "Channel Archive keeps an admin-only, searchable archive of the hashtag channels and the Public channel you opt in, with retention limits, deletion tools and an audit log. It reads the channel packets openHop has already logged, through openHop's own API on this repeater, and never transmits on the mesh.",
   "copyright": "Copyright (c) 2026 openhop-channelarchive-plugin contributors",
   "license": {
@@ -13,23 +13,23 @@
   "links": [
     {
       "label": "Source code",
-      "url": "https://github.com/zfouts/openhop-channelarchive-plugin"
+      "url": "https://github.com/texasmesh/openhop-channelarchive-plugin"
     },
     {
       "label": "Releases",
-      "url": "https://github.com/zfouts/openhop-channelarchive-plugin/releases"
+      "url": "https://github.com/texasmesh/openhop-channelarchive-plugin/releases"
     },
     {
       "label": "Changelog",
-      "url": "https://github.com/zfouts/openhop-channelarchive-plugin/blob/main/CHANGELOG.md"
+      "url": "https://github.com/texasmesh/openhop-channelarchive-plugin/blob/main/CHANGELOG.md"
     },
     {
       "label": "Report an issue",
-      "url": "https://github.com/zfouts/openhop-channelarchive-plugin/issues"
+      "url": "https://github.com/texasmesh/openhop-channelarchive-plugin/issues"
     },
     {
-      "label": "openCatalog catalogue (zfouts/opencatalog)",
-      "url": "https://github.com/zfouts/opencatalog"
+      "label": "openCatalog catalogue (texasmesh/opencatalog)",
+      "url": "https://github.com/texasmesh/opencatalog"
     }
   ],
   "services": [],
@@ -73,7 +73,7 @@
       "name": "Channel Archive logo",
       "version": "",
       "license": "MIT",
-      "url": "https://github.com/zfouts/openhop-channelarchive-plugin/blob/main/docs/logo.png",
+      "url": "https://github.com/texasmesh/openhop-channelarchive-plugin/blob/main/docs/logo.png",
       "kind": "artwork",
       "notes": "ui/icon.png and docs/logo.png. Provided by the project owner; part of this project, under its license."
     },
@@ -81,7 +81,7 @@
       "name": "meshkit",
       "version": "0.1.0",
       "license": "MIT",
-      "url": "https://github.com/zfouts/openhop-meshkit",
+      "url": "https://github.com/texasmesh/openhop-meshkit",
       "kind": "vendored-code",
       "notes": ""
     },
@@ -151,17 +151,17 @@
     },
     {
       "text": "OpenBot, whose channel decryption meshkit ported, so Channel Archive runs on it.",
-      "url": "https://github.com/zfouts/openhop-openbot-plugin"
+      "url": "https://github.com/texasmesh/openhop-openbot-plugin"
     },
     {
       "text": "openhop-plugin-starter, the template Channel Archive was made from.",
-      "url": "https://github.com/zfouts/openhop-plugin-starter"
+      "url": "https://github.com/texasmesh/openhop-plugin-starter"
     }
   ],
   "disclaimer": "Channel Archive is open-source software under the MIT license, provided as is, with no warranty, and we aren't responsible for what happens when you run it. We test it and run it ourselves, but we're human: mistakes happen, and any software can have bugs or security holes nobody has found yet. openHop plugins aren't sandboxed. They run with your repeater's full permissions, so do your own checks before you install anything. If you install plugins from a catalogue, whoever controls it decides what your repeater installs, so only use one run by someone you trust. We're not affiliated with or endorsed by the openHop project.",
   "sbom": {
     "format": "CycloneDX 1.5",
     "components": 9,
-    "url": "https://github.com/zfouts/openhop-channelarchive-plugin/releases/download/v1.2.0/sbom.cdx.json"
+    "url": "https://github.com/texasmesh/openhop-channelarchive-plugin/releases/download/v1.2.2/sbom.cdx.json"
   }
 }

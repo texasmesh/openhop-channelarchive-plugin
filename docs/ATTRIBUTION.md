@@ -43,7 +43,7 @@ It also ships meshkit (MIT), vendored in `channelarchive/_vendor/meshkit/`
 sanitising and the openHop API client.
 
 The full list, with versions and licenses, is in the SBOM (`sbom.cdx.json`,
-CycloneDX) attached to each [release](https://github.com/zfouts/openhop-channelarchive-plugin/releases)
+CycloneDX) attached to each [release](https://github.com/texasmesh/openhop-channelarchive-plugin/releases)
 and summarised on the About tab.
 
 Channel Archive decrypts [MeshCore](https://github.com/meshcore-dev/MeshCore)
@@ -69,9 +69,9 @@ this project, under its license.
   whose hashtag channels and published Public channel key Channel Archive uses to decrypt (through openhop-core).
 - [openHop Repeater](https://github.com/openhop-dev), whose API Channel
   Archive reads. Channel Archive is one of its plugins.
-- [OpenBot](https://github.com/zfouts/openhop-openbot-plugin), whose channel
+- [OpenBot](https://github.com/texasmesh/openhop-openbot-plugin), whose channel
   decryption meshkit ported, so Channel Archive runs on it.
-- [openhop-plugin-starter](https://github.com/zfouts/openhop-plugin-starter),
+- [openhop-plugin-starter](https://github.com/texasmesh/openhop-plugin-starter),
   the template Channel Archive was made from.
 
 ## Disclaimer

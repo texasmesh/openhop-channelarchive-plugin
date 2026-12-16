@@ -2,7 +2,7 @@
 
 Channel Archive keeps a searchable record of messages on the **hashtag** channels and the **Public** channel the
 operator opts in, readable **only by the repeater's admins** on the plugin page. It never
-transmits. Plugin id `channelarchive`, repo `zfouts/openhop-channelarchive-plugin`, made
+transmits. Plugin id `channelarchive`, repo `texasmesh/openhop-channelarchive-plugin`, made
 from `openhop-plugin-starter`, sharing meshkit (vendored) with Mesh Lens and Mesh Bridge.
 
 ## Owner decisions

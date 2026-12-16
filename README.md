@@ -10,8 +10,8 @@ It needs openHop Repeater 1.1.4 or newer and an openHop API token. Read [Connect
 
 Either:
 
-- install **Channel Archive** from the [openCatalog plugin](https://github.com/zfouts/openhop-opencatalog-plugin), which reads the [zfouts/opencatalog](https://github.com/zfouts/opencatalog) catalogue; or
-- download `openhop_channelarchive_plugin-<version>-py3-none-any.whl` from the [Releases page](https://github.com/zfouts/openhop-channelarchive-plugin/releases) and upload it with **Install** on the repeater's **Plugins** page.
+- install **Channel Archive** from the [openCatalog plugin](https://github.com/texasmesh/openhop-opencatalog-plugin), which reads the [texasmesh/opencatalog](https://github.com/texasmesh/opencatalog) catalogue; or
+- download `openhop_channelarchive_plugin-<version>-py3-none-any.whl` from the [Releases page](https://github.com/texasmesh/openhop-channelarchive-plugin/releases) and upload it with **Install** on the repeater's **Plugins** page.
 
 Then enable **Channel Archive**, open its page and go to **Connection**. Nothing is archived until you connect and opt a channel in.
 
@@ -33,7 +33,7 @@ pytest
 
 The design and threat-model notes are in [docs/DESIGN.md](docs/DESIGN.md) (Revision 1 overrides the draft above it). openHop plugin facts are in [docs/GUIDE.md](docs/GUIDE.md), and [docs/CATALOGUE.md](docs/CATALOGUE.md) covers listing a release in a catalogue.
 
-Channel Archive is built from [openhop-plugin-starter](https://github.com/zfouts/openhop-plugin-starter) and vendors `meshkit` 0.1.0 (`channelarchive/_vendor/meshkit`), shared with Mesh Lens and Mesh Bridge.
+Channel Archive is built from [openhop-plugin-starter](https://github.com/texasmesh/openhop-plugin-starter) and vendors `meshkit` 0.1.0 (`channelarchive/_vendor/meshkit`), shared with Mesh Lens and Mesh Bridge.
 
 ## License
 

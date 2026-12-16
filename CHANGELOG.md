@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2
+
+Repository moved to github.com/texasmesh; links updated. No functional change.
+
 ## 1.2.1
 
 Docs only; the plugin itself is unchanged.
