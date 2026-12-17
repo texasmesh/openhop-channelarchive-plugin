@@ -59,9 +59,8 @@ loads no web fonts or scripts from other sites.
 
 ## Icon
 
-The Channel Archive icon (`ui/icon.png`) was generated programmatically for
-this project (a stdlib PNG script), with no third-party assets. It is part of
-this project, under its license.
+The Channel Archive logo (`docs/logo.png`) and icon (`ui/icon.png`) were provided
+by the project owner. They are part of this project, under its license.
 
 ## Acknowledgements
 
