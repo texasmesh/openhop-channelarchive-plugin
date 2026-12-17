@@ -35,6 +35,10 @@ The design and threat-model notes are in [docs/DESIGN.md](docs/DESIGN.md) (Revis
 
 Channel Archive is built from [openhop-plugin-starter](https://github.com/texasmesh/openhop-plugin-starter) and vendors `meshkit` 0.1.0 (`channelarchive/_vendor/meshkit`), shared with Mesh Lens and Mesh Bridge.
 
+## Support
+
+If Channel Archive is useful to you, you can [buy me a coffee](https://buymeacoffee.com/zfouts).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
