@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "openhop-channelarchive-plugin"
-version = "1.2.2"
+version = "1.2.3"
 description = "Admin-only, opt-in archive of hashtag channels and Public for openHop repeaters, with retention limits, deletion tools and an audit log"
 readme = "README.md"
 requires-python = ">=3.10"
